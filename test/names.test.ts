@@ -5,13 +5,13 @@ const members = [
   { id: 'm1', name: 'John Doe' },
   { id: 'm2', name: 'Aisha Khan' },
 ];
-const findMember = (query: string, items = members) => find('member', items, query, (m) => m.name);
+const findMember = (query: string, items = members) => find('member', items, query);
 
 describe('find', () => {
   it('matches a name whatever its case, spacing or punctuation', () => {
     const lists = [{ id: '1', name: 'To-Do' }];
     for (const query of ['To-Do', 'to do', 'TODO', ' to-do ']) {
-      expect(find('list', lists, query, (l) => l.name).id).toBe('1');
+      expect(find('list', lists, query).id).toBe('1');
     }
   });
 
@@ -24,7 +24,7 @@ describe('find', () => {
       { id: '1', name: 'کرنا ہے' },
       { id: '2', name: 'مکمل' },
     ];
-    expect(find('list', lists, 'مکمل', (l) => l.name).id).toBe('2');
+    expect(find('list', lists, 'مکمل').id).toBe('2');
   });
 
   it('matches names that are only symbols, and does not mix them up', () => {
@@ -32,8 +32,8 @@ describe('find', () => {
       { id: '1', name: '🚀' },
       { id: '2', name: '✅' },
     ];
-    expect(find('list', lists, '✅', (l) => l.name).id).toBe('2');
-    expect(() => find('list', lists, '🔥', (l) => l.name)).toThrow('No list called "🔥"');
+    expect(find('list', lists, '✅').id).toBe('2');
+    expect(() => find('list', lists, '🔥')).toThrow('No list called "🔥"');
   });
 
   it('prefers the closest spelling when punctuation is the only difference', () => {
@@ -41,7 +41,7 @@ describe('find', () => {
       { id: '1', name: 'To-Do' },
       { id: '2', name: 'To Do' },
     ];
-    expect(find('list', lists, 'to do', (l) => l.name).id).toBe('2');
+    expect(find('list', lists, 'to do').id).toBe('2');
   });
 
   it('lists the options instead of guessing at a partial name', () => {

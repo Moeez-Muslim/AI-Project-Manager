@@ -13,7 +13,7 @@ testBackend('Local', async () => {
   return backend;
 });
 
-describe('LocalBackend file', () => {
+describe('LocalBackend', () => {
   const dir = mkdtempSync(join(tmpdir(), 'jarvis-'));
   const path = join(dir, 'nested', 'jarvis.db');
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -44,6 +44,13 @@ describe('LocalBackend file', () => {
     db.exec('PRAGMA user_version = 999');
     db.close();
     expect(() => new LocalBackend(path)).toThrow('newer version of Jarvis');
+  });
+
+  it('does not add the same person twice', async () => {
+    const backend = new LocalBackend(':memory:');
+    const first = await backend.addMember('Aisha Khan');
+    expect(await backend.addMember('aisha khan')).toEqual(first);
+    expect(await backend.listMembers()).toEqual([first]);
   });
 
   it('leaves nothing behind when a write fails', async () => {

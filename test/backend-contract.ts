@@ -90,7 +90,8 @@ export function testBackend(name: string, create: () => Backend | Promise<Backen
         ...before,
         title: 'Final',
       });
-      expect(await backend.updateTask(before.id, { completed: true })).toEqual({
+      const changes = { completed: true, title: undefined, due: undefined, assigneeIds: undefined };
+      expect(await backend.updateTask(before.id, changes)).toEqual({
         ...before,
         title: 'Final',
         completed: true,

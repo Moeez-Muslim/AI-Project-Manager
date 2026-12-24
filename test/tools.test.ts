@@ -1,0 +1,255 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { LocalBackend } from '../src/backends/local.ts';
+import type { Backend } from '../src/core/types.ts';
+import { createTools } from '../src/tools/index.ts';
+
+// Friday 25 December 2026, 14:00 in Karachi.
+const options = { timeZone: 'Asia/Karachi', now: () => new Date('2026-12-25T09:00:00Z') };
+
+let backend: Backend;
+
+/** Calls a tool the way an interface does: check the input, then run it. */
+async function call(name: string, input: object = {}) {
+  const tool = createTools({ backend, ...options }).find((candidate) => candidate.name === name);
+  if (!tool) throw new Error(`No such tool: ${name}`);
+  // biome-ignore lint/suspicious/noExplicitAny: each tool returns its own shape.
+  return (await tool.run(tool.input.parse(input))) as any;
+}
+
+const findTitles = async (input: object) =>
+  (await call('find_tasks', input)).tasks.map((task: { title: string }) => task.title);
+
+beforeEach(async () => {
+  const local = new LocalBackend(':memory:');
+  await local.addMember('John Doe');
+  await local.addMember('Aisha Khan');
+  backend = local;
+  await call('create_project', { name: 'Website' });
+});
+
+describe('projects', () => {
+  it('starts with sensible lists', async () => {
+    expect(await call('view_project', { project: 'website' })).toEqual({
+      project: 'Website',
+      lists: [
+        { name: 'To Do', tasks: [] },
+        { name: 'In Progress', tasks: [] },
+        { name: 'Done', tasks: [] },
+      ],
+      members: ['John Doe', 'Aisha Khan'],
+    });
+  });
+
+  it('uses the lists it is given', async () => {
+    await call('create_project', { name: 'App', lists: ['Ideas', 'Shipped'] });
+    const { lists } = await call('view_project', { project: 'App' });
+    expect(lists.map((list: { name: string }) => list.name)).toEqual(['Ideas', 'Shipped']);
+  });
+
+  it('refuses names that would be ambiguous', async () => {
+    await expect(call('create_project', { name: 'WEBSITE' })).rejects.toThrow(
+      'There is already a project called "Website".',
+    );
+    await expect(call('create_list', { project: 'Website', name: 'todo' })).rejects.toThrow(
+      'There is already a list called "To Do".',
+    );
+  });
+
+  it('adds a list at the end', async () => {
+    await call('create_list', { project: 'Website', name: 'Blocked' });
+    const { lists } = await call('view_project', { project: 'Website' });
+    expect(lists.at(-1).name).toBe('Blocked');
+  });
+
+  it('shortens very long lists', async () => {
+    const tasks = Array.from({ length: 53 }, (_, i) => ({ title: `Task ${i}` }));
+    await call('create_tasks', { project: 'Website', tasks });
+    const { lists } = await call('view_project', { project: 'Website' });
+    expect(lists[0].tasks).toHaveLength(50);
+    expect(lists[0].hidden).toBe(3);
+  });
+
+  it('only offers to add members when the backend can', () => {
+    const names = () => createTools({ backend, ...options }).map((tool) => tool.name);
+    expect(names()).toContain('add_member');
+    backend.addMember = undefined;
+    expect(names()).not.toContain('add_member');
+  });
+});
+
+describe('create_tasks', () => {
+  it('fills a backlog in order, in the first list', async () => {
+    const { created } = await call('create_tasks', {
+      project: 'Website',
+      tasks: [
+        { title: 'Upgrade to Node 22.5', description: 'Including e.g. the CI images.' },
+        { title: 'Add SSO', assignees: ['aisha khan'], due: '2026-12-30' },
+      ],
+    });
+    expect(created).toEqual([
+      {
+        id: '1',
+        title: 'Upgrade to Node 22.5',
+        description: 'Including e.g. the CI images.',
+        list: 'To Do',
+      },
+      {
+        id: '2',
+        title: 'Add SSO',
+        list: 'To Do',
+        assignees: ['Aisha Khan'],
+        due: '2026-12-30 23:59',
+      },
+    ]);
+  });
+
+  it('creates nothing when any task is wrong', async () => {
+    const good = { title: 'Good' };
+    for (const bad of [
+      { title: 'Bad', assignees: ['Bob'] },
+      { title: 'Bad', due: 'someday' },
+    ]) {
+      await expect(
+        call('create_tasks', { project: 'Website', tasks: [good, bad] }),
+      ).rejects.toThrow();
+    }
+    expect(await findTitles({})).toEqual([]);
+  });
+
+  it('says what was created when the backend fails half way', async () => {
+    const createTask = backend.createTask.bind(backend);
+    backend.createTask = async (task) => {
+      if (task.title === 'Second') throw new Error('Connection lost');
+      return createTask(task);
+    };
+    const tasks = [{ title: 'First' }, { title: 'Second' }, { title: 'Third' }];
+    await expect(call('create_tasks', { project: 'Website', tasks })).rejects.toThrow(
+      "Only the first 1 of 3 tasks were created, so don't create those again. " +
+        'Then this went wrong: Connection lost',
+    );
+  });
+});
+
+describe('update_task', () => {
+  const update = (changes: object, task = 'Homepage') =>
+    call('update_task', { project: 'Website', task, ...changes });
+
+  beforeEach(async () => {
+    const task = { title: 'Homepage', assignees: ['John Doe'], due: '2026-12-30' };
+    await call('create_tasks', { project: 'Website', tasks: [task] });
+  });
+
+  it('moves a task', async () => {
+    expect((await update({ list: 'in progress' })).updated.list).toBe('In Progress');
+  });
+
+  it('assigns someone without removing anyone else', async () => {
+    const { updated } = await update({ assign: ['Aisha Khan'] });
+    expect(updated.assignees).toEqual(['John Doe', 'Aisha Khan']);
+  });
+
+  it('reassigns a task', async () => {
+    const { updated } = await update({ assign: ['Aisha Khan'], unassign: ['John Doe'] });
+    expect(updated.assignees).toEqual(['Aisha Khan']);
+  });
+
+  it('sets and removes the due date', async () => {
+    expect((await update({ due: '2027-01-05 09:30' })).updated.due).toBe('2027-01-05 09:30');
+    expect((await update({ due: 'none' })).updated.due).toBeUndefined();
+  });
+
+  it('ignores the empty fields that some models send', async () => {
+    const empty = { title: '', description: '', list: '', due: '', assign: [], unassign: [] };
+    expect((await update({ ...empty, completed: true })).updated).toEqual({
+      id: '1',
+      title: 'Homepage',
+      list: 'To Do',
+      assignees: ['John Doe'],
+      due: '2026-12-30 23:59',
+      completed: true,
+    });
+  });
+
+  it('archives a task and brings it back', async () => {
+    expect((await update({ archived: true })).archived.title).toBe('Homepage');
+    await expect(update({ title: 'Landing page' })).rejects.toThrow('No task called "Homepage".');
+    expect((await update({ archived: false })).updated.title).toBe('Homepage');
+    expect(await findTitles({})).toEqual(['Homepage']);
+  });
+
+  it('needs an ID when two tasks have the same title', async () => {
+    await call('create_tasks', { project: 'Website', tasks: [{ title: 'Homepage' }] });
+    await expect(update({ completed: true })).rejects.toThrow('Use an ID instead: 1, 2.');
+    expect((await update({ completed: true }, '2')).updated.id).toBe('2');
+  });
+});
+
+describe('find_tasks', () => {
+  beforeEach(async () => {
+    await call('create_project', { name: 'App' });
+    await call('create_tasks', {
+      project: 'Website',
+      tasks: [
+        { title: 'Late', due: '2026-12-24', assignees: ['Aisha Khan'] },
+        { title: 'Today', due: '2026-12-25' },
+        { title: 'Late but finished', due: '2026-12-20' },
+      ],
+    });
+    await call('create_tasks', {
+      project: 'App',
+      tasks: [
+        { title: 'Next week', due: '2026-12-31 10:00', assignees: ['Aisha Khan', 'John Doe'] },
+        { title: 'Someday', description: 'Ask about the homepage' },
+      ],
+    });
+    await call('update_task', { project: 'Website', task: 'Late but finished', completed: true });
+  });
+
+  it('searches every project by default', async () => {
+    const { tasks } = await call('find_tasks');
+    expect(tasks).toHaveLength(5);
+    expect(tasks[0]).toMatchObject({ project: 'Website', title: 'Late', overdue: true });
+    expect(tasks[4]).toMatchObject({ project: 'App', title: 'Someday' });
+  });
+
+  it('filters by status', async () => {
+    expect(await findTitles({ status: 'overdue' })).toEqual(['Late']);
+    expect(await findTitles({ status: 'completed' })).toEqual(['Late but finished']);
+    expect(await findTitles({ status: 'open', project: 'Website' })).toEqual(['Late', 'Today']);
+    expect(await findTitles({ status: 'archived' })).toEqual([]);
+  });
+
+  it('includes both ends of a date range', async () => {
+    const range = { due_from: '2026-12-25', due_to: '2026-12-31' };
+    expect(await findTitles(range)).toEqual(['Today', 'Next week']);
+  });
+
+  it('filters by assignee', async () => {
+    expect(await findTitles({ assignee: 'Aisha Khan' })).toEqual(['Late', 'Next week']);
+    expect(await findTitles({ assignee: 'nobody', status: 'open' })).toEqual(['Today', 'Someday']);
+    await expect(findTitles({ assignee: 'Aisha' })).rejects.toThrow('Available: "John Doe"');
+  });
+
+  it('looks in titles and descriptions', async () => {
+    expect(await findTitles({ text: 'HOMEPAGE' })).toEqual(['Someday']);
+  });
+
+  it('says when there are too many to show', async () => {
+    const tasks = Array.from({ length: 101 }, (_, i) => ({ title: `Bulk ${i}` }));
+    await call('create_tasks', { project: 'App', tasks });
+    const result = await call('find_tasks', { text: 'bulk' });
+    expect(result.tasks).toHaveLength(100);
+    expect(result.note).toContain('1 more tasks match');
+  });
+});
+
+it('describes every tool to the model', () => {
+  for (const tool of createTools({ backend, ...options })) {
+    const schema = z.toJSONSchema(tool.input, { io: 'input' });
+    expect(schema.type).toBe('object');
+    // Fields that fall back to a default must not look required.
+    const optional = ['list', 'due', 'description', 'text', 'assignee'];
+    for (const field of schema.required ?? []) expect(optional).not.toContain(field);
+  }
+});

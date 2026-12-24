@@ -24,7 +24,7 @@ const MIGRATIONS = [
 
   CREATE TABLE members (
     id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE
   ) STRICT;
 
   CREATE TABLE tasks (
@@ -110,7 +110,12 @@ export class LocalBackend implements Backend {
   }
 
   async addMember(name: string): Promise<Member> {
-    return { id: this.#insert('INSERT INTO members (name) VALUES (:name)', { name }), name };
+    this.#run('INSERT INTO members (name) VALUES (:name) ON CONFLICT DO NOTHING', { name });
+    const [member] = this.#all<Member>(
+      'SELECT CAST(id AS TEXT) AS id, name FROM members WHERE name = :name',
+      { name },
+    );
+    return member as Member;
   }
 
   async listTasks(projectId: string, { archived = false } = {}): Promise<Task[]> {
@@ -143,12 +148,17 @@ export class LocalBackend implements Backend {
   async updateTask(id: string, changes: TaskChanges): Promise<Task> {
     return this.#transaction(() => {
       const task = this.#getTask(id);
-      const { title, description, due, completed } = { ...task, ...changes };
       this.#run(
         `UPDATE tasks
          SET title = :title, description = :description, due = :due, completed = :completed
          WHERE id = :id`,
-        { id, title, description, due, completed: Number(completed) },
+        {
+          id,
+          title: changes.title ?? task.title,
+          description: changes.description ?? task.description,
+          due: changes.due === undefined ? task.due : changes.due,
+          completed: Number(changes.completed ?? task.completed),
+        },
       );
       if (changes.archived !== undefined) {
         this.#run('UPDATE tasks SET archived = :archived WHERE id = :id', {

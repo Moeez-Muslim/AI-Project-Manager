@@ -36,7 +36,7 @@ export interface NewTask {
   due?: string;
 }
 
-/** Fields left out are not changed. */
+/** Fields that are left out or undefined are not changed. */
 export interface TaskChanges {
   title?: string;
   description?: string;
@@ -67,7 +67,10 @@ export interface Backend {
   createList(projectId: string, name: string): Promise<List>;
 
   listMembers(projectId: string): Promise<Member[]>;
-  /** Left out by backends where people are invited some other way. */
+  /**
+   * Adds a person, or returns the one who already has that name. Left out by
+   * backends where people are invited some other way.
+   */
   addMember?(name: string): Promise<Member>;
 
   /** Open tasks in board order, or archived ones if asked. */
