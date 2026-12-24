@@ -1,0 +1,132 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Backend } from '../src/core/types.ts';
+
+/**
+ * What every backend must do. If you add one, run it through this.
+ *
+ * `create` returns an empty backend that knows two people: John Doe and
+ * Aisha Khan.
+ */
+export function testBackend(name: string, create: () => Backend | Promise<Backend>) {
+  describe(`${name} backend`, () => {
+    let backend: Backend;
+    let projectId: string;
+    let todo: string;
+    let done: string;
+
+    beforeEach(async () => {
+      backend = await create();
+      projectId = (await backend.createProject('Website')).id;
+      todo = (await backend.createList(projectId, 'To Do')).id;
+      done = (await backend.createList(projectId, 'Done')).id;
+    });
+
+    const titles = async (options?: { archived: boolean }) =>
+      (await backend.listTasks(projectId, options)).map((task) => task.title);
+
+    it('lists projects', async () => {
+      await backend.createProject('App');
+      const projects = await backend.listProjects();
+      expect(projects.map((project) => project.name).sort()).toEqual(['App', 'Website']);
+      expect(projects.map((project) => project.id)).toContain(projectId);
+    });
+
+    it('keeps lists in order and inside their project', async () => {
+      const other = await backend.createProject('App');
+      await backend.createList(other.id, 'Ideas');
+      const lists = await backend.listLists(projectId);
+      expect(lists).toEqual([
+        { id: todo, name: 'To Do' },
+        { id: done, name: 'Done' },
+      ]);
+    });
+
+    it('lists members', async () => {
+      const members = await backend.listMembers(projectId);
+      expect(members.map((member) => member.name).sort()).toEqual(['Aisha Khan', 'John Doe']);
+    });
+
+    it('creates a task with only a title', async () => {
+      const task = await backend.createTask({ listId: todo, title: 'Buy domain' });
+      expect(task).toMatchObject({
+        title: 'Buy domain',
+        description: '',
+        listId: todo,
+        assigneeIds: [],
+        due: null,
+        completed: false,
+      });
+      expect(await backend.listTasks(projectId)).toEqual([task]);
+    });
+
+    it('creates a task with every field', async () => {
+      const members = await backend.listMembers(projectId);
+      const task = await backend.createTask({
+        listId: todo,
+        title: `Quotes " ' and emoji 🚀`,
+        description: 'Line one\nLine two & more = 100%',
+        assigneeIds: members.map((member) => member.id),
+        due: '2026-12-30T18:59:00.000Z',
+      });
+      expect(task).toMatchObject({
+        title: `Quotes " ' and emoji 🚀`,
+        description: 'Line one\nLine two & more = 100%',
+        due: '2026-12-30T18:59:00.000Z',
+      });
+      expect(task.assigneeIds.toSorted()).toEqual(members.map((member) => member.id).toSorted());
+      expect(await backend.listTasks(projectId)).toEqual([task]);
+    });
+
+    it('changes only the fields it is given', async () => {
+      const [member] = await backend.listMembers(projectId);
+      const before = await backend.createTask({
+        listId: todo,
+        title: 'Draft',
+        description: 'Notes',
+        assigneeIds: [member?.id as string],
+        due: '2026-12-30T18:59:00.000Z',
+      });
+      expect(await backend.updateTask(before.id, { title: 'Final' })).toEqual({
+        ...before,
+        title: 'Final',
+      });
+      expect(await backend.updateTask(before.id, { completed: true })).toEqual({
+        ...before,
+        title: 'Final',
+        completed: true,
+      });
+    });
+
+    it('clears the due date, description and assignees', async () => {
+      const [member] = await backend.listMembers(projectId);
+      const { id } = await backend.createTask({
+        listId: todo,
+        title: 'Draft',
+        description: 'Notes',
+        assigneeIds: [member?.id as string],
+        due: '2026-12-30T18:59:00.000Z',
+      });
+      const cleared = await backend.updateTask(id, { due: null, description: '', assigneeIds: [] });
+      expect(cleared).toMatchObject({ due: null, description: '', assigneeIds: [] });
+    });
+
+    it('moves a task to the bottom of another list', async () => {
+      const first = await backend.createTask({ listId: todo, title: 'First' });
+      await backend.createTask({ listId: done, title: 'Second' });
+      const moved = await backend.updateTask(first.id, { listId: done });
+      expect(moved.listId).toBe(done);
+      expect(await titles()).toEqual(['Second', 'First']);
+    });
+
+    it('archives and restores a task', async () => {
+      const task = await backend.createTask({ listId: todo, title: 'Old' });
+      await backend.updateTask(task.id, { archived: true });
+      expect(await titles()).toEqual([]);
+      expect(await titles({ archived: true })).toEqual(['Old']);
+
+      await backend.updateTask(task.id, { archived: false });
+      expect(await titles()).toEqual(['Old']);
+      expect(await titles({ archived: true })).toEqual([]);
+    });
+  });
+}

@@ -1,0 +1,225 @@
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { UserError } from '../core/errors.ts';
+import type { Backend, List, Member, NewTask, Project, Task, TaskChanges } from '../core/types.ts';
+
+/**
+ * Each entry moves the database up one version. Never edit one that has been
+ * released: add another to the end.
+ */
+const MIGRATIONS = [
+  `
+  CREATE TABLE projects (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL
+  ) STRICT;
+
+  CREATE TABLE lists (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects (id),
+    name TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX lists_by_project ON lists (project_id);
+
+  CREATE TABLE members (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL
+  ) STRICT;
+
+  CREATE TABLE tasks (
+    id INTEGER PRIMARY KEY,
+    list_id INTEGER NOT NULL REFERENCES lists (id),
+    position INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    due TEXT,
+    completed INTEGER NOT NULL DEFAULT 0,
+    archived INTEGER NOT NULL DEFAULT 0
+  ) STRICT;
+  CREATE INDEX tasks_by_list ON tasks (list_id, position);
+
+  CREATE TABLE assignees (
+    task_id INTEGER NOT NULL REFERENCES tasks (id),
+    member_id INTEGER NOT NULL REFERENCES members (id),
+    PRIMARY KEY (task_id, member_id)
+  ) STRICT, WITHOUT ROWID;
+  `,
+];
+
+const SELECT_TASK = `
+  SELECT
+    CAST(id AS TEXT) AS id,
+    CAST(list_id AS TEXT) AS listId,
+    title, description, due, completed,
+    (SELECT json_group_array(CAST(member_id AS TEXT)) FROM assignees WHERE task_id = tasks.id)
+      AS assigneeIds
+  FROM tasks`;
+
+const NEXT_POSITION = `(SELECT COALESCE(MAX(position), 0) + 1 FROM tasks WHERE list_id = :listId)`;
+
+const toTask = (row: Record<string, unknown>) =>
+  ({
+    ...row,
+    completed: row.completed === 1,
+    assigneeIds: JSON.parse(row.assigneeIds as string),
+  }) as Task;
+
+/** Stores everything in one SQLite file, so Jarvis works without any account. */
+export class LocalBackend implements Backend {
+  readonly #db: DatabaseSync;
+
+  constructor(path: string) {
+    if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    this.#db = new DatabaseSync(path);
+    // The terminal, the MCP server and the bot may all have this file open.
+    this.#db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
+    this.#migrate();
+  }
+
+  close(): void {
+    this.#db.close();
+  }
+
+  async listProjects(): Promise<Project[]> {
+    return this.#all<Project>('SELECT CAST(id AS TEXT) AS id, name FROM projects ORDER BY id');
+  }
+
+  async createProject(name: string): Promise<Project> {
+    return { id: this.#insert('INSERT INTO projects (name) VALUES (:name)', { name }), name };
+  }
+
+  async listLists(projectId: string): Promise<List[]> {
+    return this.#all<List>(
+      'SELECT CAST(id AS TEXT) AS id, name FROM lists WHERE project_id = :projectId ORDER BY id',
+      { projectId },
+    );
+  }
+
+  async createList(projectId: string, name: string): Promise<List> {
+    const id = this.#insert('INSERT INTO lists (project_id, name) VALUES (:projectId, :name)', {
+      projectId,
+      name,
+    });
+    return { id, name };
+  }
+
+  /** Members belong to the whole workspace, so they are the same for every project. */
+  async listMembers(): Promise<Member[]> {
+    return this.#all<Member>('SELECT CAST(id AS TEXT) AS id, name FROM members ORDER BY id');
+  }
+
+  async addMember(name: string): Promise<Member> {
+    return { id: this.#insert('INSERT INTO members (name) VALUES (:name)', { name }), name };
+  }
+
+  async listTasks(projectId: string, { archived = false } = {}): Promise<Task[]> {
+    return this.#all(
+      `${SELECT_TASK}
+       WHERE list_id IN (SELECT id FROM lists WHERE project_id = :projectId)
+         AND archived = :archived
+       ORDER BY list_id, position`,
+      { projectId, archived: Number(archived) },
+    ).map(toTask);
+  }
+
+  async createTask(task: NewTask): Promise<Task> {
+    return this.#transaction(() => {
+      const id = this.#insert(
+        `INSERT INTO tasks (list_id, position, title, description, due)
+         VALUES (:listId, ${NEXT_POSITION}, :title, :description, :due)`,
+        {
+          listId: task.listId,
+          title: task.title,
+          description: task.description ?? '',
+          due: task.due ?? null,
+        },
+      );
+      this.#setAssignees(id, task.assigneeIds ?? []);
+      return this.#getTask(id);
+    });
+  }
+
+  async updateTask(id: string, changes: TaskChanges): Promise<Task> {
+    return this.#transaction(() => {
+      const task = this.#getTask(id);
+      const { title, description, due, completed } = { ...task, ...changes };
+      this.#run(
+        `UPDATE tasks
+         SET title = :title, description = :description, due = :due, completed = :completed
+         WHERE id = :id`,
+        { id, title, description, due, completed: Number(completed) },
+      );
+      if (changes.archived !== undefined) {
+        this.#run('UPDATE tasks SET archived = :archived WHERE id = :id', {
+          id,
+          archived: Number(changes.archived),
+        });
+      }
+      if (changes.listId !== undefined && changes.listId !== task.listId) {
+        this.#run(
+          `UPDATE tasks SET list_id = :listId, position = ${NEXT_POSITION} WHERE id = :id`,
+          { id, listId: changes.listId },
+        );
+      }
+      if (changes.assigneeIds) this.#setAssignees(id, changes.assigneeIds);
+      return this.#getTask(id);
+    });
+  }
+
+  #getTask(id: string): Task {
+    const [row] = this.#all(`${SELECT_TASK} WHERE id = :id`, { id });
+    if (!row) throw new UserError(`There is no task with the ID ${id}.`);
+    return toTask(row);
+  }
+
+  #setAssignees(taskId: string, memberIds: string[]): void {
+    this.#run('DELETE FROM assignees WHERE task_id = :taskId', { taskId });
+    for (const memberId of new Set(memberIds)) {
+      this.#run('INSERT INTO assignees (task_id, member_id) VALUES (:taskId, :memberId)', {
+        taskId,
+        memberId,
+      });
+    }
+  }
+
+  #migrate(): void {
+    // Take the write lock first, so that two processes starting at once don't
+    // both try to create the tables.
+    this.#transaction(() => {
+      const [row] = this.#all<{ user_version: number }>('PRAGMA user_version');
+      const version = row?.user_version ?? 0;
+      if (version > MIGRATIONS.length) {
+        throw new UserError('This database was made by a newer version of Jarvis. Please update.');
+      }
+      for (const migration of MIGRATIONS.slice(version)) this.#db.exec(migration);
+      this.#db.exec(`PRAGMA user_version = ${MIGRATIONS.length}`);
+    });
+  }
+
+  #transaction<T>(work: () => T): T {
+    this.#db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = work();
+      this.#db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      this.#db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  #all<T = Record<string, unknown>>(sql: string, params: Params = {}): T[] {
+    return this.#db.prepare(sql).all(params) as T[];
+  }
+
+  #run(sql: string, params: Params): void {
+    this.#db.prepare(sql).run(params);
+  }
+
+  #insert(sql: string, params: Params): string {
+    return String(this.#db.prepare(sql).run(params).lastInsertRowid);
+  }
+}
+
+type Params = Record<string, string | number | null>;
