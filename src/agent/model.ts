@@ -1,4 +1,5 @@
 import type { LanguageModel } from 'ai';
+import { settingsFile } from '../config.ts';
 import { UserError } from '../core/errors.ts';
 
 type Env = Record<string, string | undefined>;
@@ -51,8 +52,10 @@ export async function loadModel(
 ): Promise<LanguageModel> {
   if (!name) {
     throw new UserError(
-      'Choose a model first. For example, set JARVIS_MODEL to anthropic/claude-opus-5-6 and ' +
-        'ANTHROPIC_API_KEY to your key.',
+      `Choose a model first. For example, put this in ${settingsFile(env)}:\n\n` +
+        '  JARVIS_MODEL=anthropic/claude-opus-5-6\n' +
+        '  ANTHROPIC_API_KEY=your-key\n\n' +
+        `The other providers are: ${Object.keys(PROVIDERS).slice(1).join(', ')}.`,
     );
   }
   const slash = name.indexOf('/');
@@ -65,7 +68,7 @@ export async function loadModel(
     );
   }
   if (provider.needs && !env[provider.needs]) {
-    throw new UserError(`Set ${provider.needs} to use ${name}.`);
+    throw new UserError(`To use ${name}, set ${provider.needs} in ${settingsFile(env)}.`);
   }
   return provider.load(model, env);
 }

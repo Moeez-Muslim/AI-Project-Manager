@@ -1,0 +1,88 @@
+#!/usr/bin/env node
+import { readFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+import { LocalBackend } from './backends/local.ts';
+import { TrelloBackend } from './backends/trello.ts';
+import { GoogleCalendar } from './calendars/google.ts';
+import { type Config, loadSettingsFile, readConfig } from './config.ts';
+import { UserError } from './core/errors.ts';
+import { createTools, type Tool } from './tools/index.ts';
+
+const HELP = `Jarvis is a project manager you can talk to.
+
+  jarvis                   Chat in the terminal
+  jarvis ask <question>    Ask one thing, and leave
+
+Settings come from the environment and from ~/.jarvis/.env.
+More at https://github.com/Moeez-Muslim/AI-Project-Manager`;
+
+function connectTools({ trello, databasePath, googleCalendar, timeZone }: Config): Tool[] {
+  return createTools({
+    backend: trello ? new TrelloBackend(trello) : new LocalBackend(databasePath),
+    calendar: googleCalendar && new GoogleCalendar(googleCalendar),
+    timeZone,
+  });
+}
+
+/** The packages that talk to models take a while to load, so only load them when needed. */
+async function startConversation(config: Config) {
+  const { timeZone } = config;
+  const [{ createAgent }, { Conversation }, { loadModel }] = await Promise.all([
+    import('./agent/agent.ts'),
+    import('./agent/conversation.ts'),
+    import('./agent/model.ts'),
+  ]);
+  const model = await loadModel(config.model);
+  const agent = createAgent({ model, tools: connectTools(config), timeZone, plainText: true });
+  return new Conversation(agent, timeZone);
+}
+
+async function main(): Promise<void> {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      help: { type: 'boolean', short: 'h' },
+      version: { type: 'boolean', short: 'v' },
+    },
+  });
+  if (values.help) {
+    console.log(HELP);
+    return;
+  }
+  if (values.version) {
+    const file = readFileSync(new URL('../package.json', import.meta.url), 'utf8');
+    console.log(JSON.parse(file).version);
+    return;
+  }
+
+  loadSettingsFile();
+  const config = readConfig();
+  const [command = 'chat', ...rest] = positionals;
+  switch (command) {
+    case 'chat': {
+      const { chat } = await import('./interfaces/terminal.ts');
+      await chat(await startConversation(config), config.user);
+      return;
+    }
+    case 'ask': {
+      const question = rest.join(' ');
+      if (!question) throw new UserError('Add a question, such as: jarvis ask "What is overdue?"');
+      const { printAnswer } = await import('./interfaces/terminal.ts');
+      const conversation = await startConversation(config);
+      await printAnswer(conversation.send(question, { from: config.user }));
+      return;
+    }
+    default:
+      throw new UserError(`There is no "${command}" command. See jarvis --help.`);
+  }
+}
+
+try {
+  await main();
+} catch (error) {
+  const expected =
+    error instanceof UserError ||
+    (error as NodeJS.ErrnoException).code?.startsWith('ERR_PARSE_ARGS');
+  console.error(expected ? (error as Error).message : error);
+  process.exitCode = 1;
+}

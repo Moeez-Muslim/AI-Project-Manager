@@ -55,7 +55,15 @@ export function scriptedModel(...steps: Step[]): MockLanguageModelV4 {
                   ...words,
                   { type: 'text-end' as const, id: 'text' },
                 ]
-              : toolCalls),
+              : toolCalls.flatMap((call) => [
+                  {
+                    type: 'tool-input-start' as const,
+                    id: call.toolCallId,
+                    toolName: call.toolName,
+                  },
+                  { type: 'tool-input-end' as const, id: call.toolCallId },
+                  call,
+                ])),
             { type: 'finish' as const, finishReason: { unified: reason, raw: undefined }, usage },
           ],
         }),

@@ -18,8 +18,9 @@ export interface Config {
 
 type Env = Record<string, string | undefined>;
 
-export const homeFolder = (env: Env = process.env) =>
-  env.JARVIS_HOME?.trim() || join(homedir(), '.jarvis');
+const homeFolder = (env: Env) => env.JARVIS_HOME?.trim() || join(homedir(), '.jarvis');
+
+export const settingsFile = (env: Env = process.env) => join(homeFolder(env), '.env');
 
 /**
  * Adds the settings in ~/.jarvis/.env to the environment. Variables that are
@@ -30,7 +31,7 @@ export const homeFolder = (env: Env = process.env) =>
  */
 export function loadSettingsFile(): void {
   try {
-    process.loadEnvFile(join(homeFolder(), '.env'));
+    process.loadEnvFile(settingsFile());
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }

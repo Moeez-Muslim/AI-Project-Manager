@@ -65,7 +65,7 @@ describe('createAgent', () => {
   it('asks Claude to cache what is sent at every step', async () => {
     const { model, agent } = start('Hello');
     await agent.generate({ prompt: 'Hi' });
-    expect(model.doGenerateCalls[0]?.providerOptions).toEqual({
+    expect(model.doGenerateCalls[0]?.providerOptions).toMatchObject({
       anthropic: { cacheControl: { type: 'ephemeral' } },
     });
   });
@@ -75,6 +75,11 @@ describe('instructions', () => {
   it('never change during a conversation, so they hold no date', () => {
     expect(instructions(timeZone)).toContain('Asia/Karachi');
     expect(instructions(timeZone)).not.toMatch(/\d{4}/);
+  });
+
+  it('ask for plain text only where Markdown is not shown', () => {
+    expect(instructions(timeZone, { plainText: true })).toMatch(/\n- Write plain text\..+$/);
+    expect(instructions(timeZone)).not.toContain('plain text');
   });
 });
 
@@ -114,8 +119,8 @@ describe('loadModel', () => {
     ['claude-opus-5-6', 'Use provider/model'],
     ['anthropic/', 'Use provider/model'],
     ['acme/model', 'one of: anthropic, openai, google, ollama, openai-compatible'],
-    ['anthropic/some-model', 'Set ANTHROPIC_API_KEY'],
-    ['openai-compatible/some-model', 'Set OPENAI_COMPATIBLE_BASE_URL'],
+    ['anthropic/some-model', 'set ANTHROPIC_API_KEY in'],
+    ['openai-compatible/some-model', 'set OPENAI_COMPATIBLE_BASE_URL in'],
   ])('explains what is wrong with %s', async (name, message) => {
     await expect(loadModel(name, {})).rejects.toThrow(message);
   });

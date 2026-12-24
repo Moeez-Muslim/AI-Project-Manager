@@ -22,11 +22,16 @@
   "engines": {
     "node": ">=22.18"
   },
+  "bin": {
+    "jarvis": "dist/cli.js"
+  },
   "files": [
     "dist"
   ],
   "scripts": {
+    "start": "node --env-file-if-exists=.env src/cli.ts",
     "build": "tsc -p tsconfig.build.json",
+    "prepare": "npm run build",
     "typecheck": "tsc",
     "lint": "biome check",
     "format": "biome check --write",
@@ -38,7 +43,6 @@
     "@ai-sdk/google": "^4.0.149",
     "@ai-sdk/openai": "^4.0.144",
     "@ai-sdk/openai-compatible": "^3.0.112",
-    "@ai-sdk/tui": "^1.0.211",
     "ai": "^7.1.20",
     "zod": "^4.6.7"
   },
