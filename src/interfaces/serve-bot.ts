@@ -37,9 +37,7 @@ export async function serveBot({
   if (discord) adapters.discord = await openDiscord(discord);
 
   const bot = createBot({ ...options, adapters: { ...adapters } });
-  await bot.initialize().catch((error) => {
-    throw explainSlackError(error, 'SLACK_APP_TOKEN');
-  });
+  await bot.initialize();
   if (options.users.length === 0) {
     console.log('JARVIS_BOT_USERS is empty, so I only tell people what their ID is.');
   }
@@ -61,6 +59,10 @@ async function openSlack(tokens: NonNullable<BotConfig['slack']>): Promise<Slack
   const slack = createSlackAdapter({ mode: 'socket', logger, ...tokens, unfurlWaitMs: 0 });
   const { user, team } = await slack.webClient.auth.test().catch((error) => {
     throw explainSlackError(error, 'SLACK_BOT_TOKEN');
+  });
+  // The connection itself would go on trying with a token that can never work.
+  await slack.webClient.apps.connections.open({ token: tokens.appToken }).catch((error) => {
+    throw explainSlackError(error, 'SLACK_APP_TOKEN');
   });
   console.log(`On Slack, I am @${user} in ${team}.`);
   return slack;
