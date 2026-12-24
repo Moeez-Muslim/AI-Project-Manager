@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { formatDate } from '../core/dates.ts';
-import { find } from '../core/names.ts';
+import { find, match, type Named } from '../core/names.ts';
 import type { Backend, List, Member, Project, Task } from '../core/types.ts';
 
 /** What it takes to show dates the way the user reads them. */
@@ -39,6 +39,28 @@ export async function loadBoard(backend: Backend, project: Project): Promise<Boa
     backend.listMembers(project.id),
   ]);
   return { project, lists, members };
+}
+
+/**
+ * Finds what to change, which is something archived if it has to be restored.
+ *
+ * Models that fill in every field also send `archived: false` when they mean
+ * that nothing changes, so it may turn out to be something that is still open.
+ */
+export async function findToChange<T extends Named>(
+  kind: string,
+  query: string,
+  archived: boolean | undefined,
+  load: (options: { archived: boolean }) => Promise<T[]>,
+): Promise<{ item: T; restoring: boolean; open: T[] }> {
+  const open = await load({ archived: false });
+  if (archived === false) {
+    const closed = await load({ archived: true });
+    if (match(closed, query).length > 0 || match(open, query).length === 0) {
+      return { item: find(`archived ${kind}`, closed, query), restoring: true, open };
+    }
+  }
+  return { item: find(kind, open, query), restoring: false, open };
 }
 
 export const isOverdue = (task: Task, now: Date) =>

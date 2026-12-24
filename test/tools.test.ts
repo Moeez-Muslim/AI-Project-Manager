@@ -87,6 +87,27 @@ describe('projects', () => {
     expect(await findTitles({})).toEqual(['Homepage']);
   });
 
+  it('is fine with hearing that something is not archived', async () => {
+    // Some models fill in every field, even to say that nothing changes.
+    const project = 'Website';
+    const change = { name: 'New', archived: false };
+    await call('create_tasks', { project, tasks: [{ title: 'Homepage' }] });
+    const task = { project, task: 'Homepage', title: 'New', archived: false };
+    expect((await call('update_task', task)).updated.title).toBe('New');
+    const list = { project, list: 'To Do', ...change };
+    expect((await call('update_list', list)).lists[0]).toBe('New');
+    const member = { member: 'John Doe', ...change };
+    expect(await call('update_member', member)).toEqual({ updated: 'New' });
+    expect(await call('update_project', { project, ...change })).toEqual({ updated: 'New' });
+  });
+
+  it('says what is archived when it can not find what to restore', async () => {
+    await call('update_project', { project: 'Website', archived: true });
+    await expect(call('update_project', { project: 'Shop', archived: false })).rejects.toThrow(
+      'No archived project called "Shop". Available: "Website".',
+    );
+  });
+
   it('adds a list at the end, or in front of another one', async () => {
     const add = async (input: object) =>
       (await call('create_list', { project: 'Website', ...input })).lists;

@@ -6,6 +6,7 @@ import type { Backend, Member, NewTask, Project, Task } from '../core/types.ts';
 import {
   type Board,
   DATE_HELP,
+  findToChange,
   isOverdue,
   loadBoard,
   openProject,
@@ -181,13 +182,12 @@ export function taskTools(backend: Backend, view: View): Tool[] {
       effect: 'change',
       async run({ title, description, list, assign, unassign, due, completed, ...input }) {
         const board = await openProject(backend, input.project);
-        const restoring = input.archived === false;
-        const task = find(
-          restoring ? 'archived task' : 'task',
-          await backend.listTasks(board.project.id, { archived: restoring }),
+        const { item: task, restoring } = await findToChange(
+          'task',
           input.task,
+          input.archived,
+          (options) => backend.listTasks(board.project.id, options),
         );
-
         if (restoring && !list && !board.lists.some(({ id }) => id === task.listId)) {
           throw new UserError(
             `The list that "${task.title}" was in is archived too. Choose another list for it.`,

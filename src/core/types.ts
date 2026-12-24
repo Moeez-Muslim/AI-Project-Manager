@@ -51,7 +51,7 @@ export interface ListChanges {
 
 export interface MemberChanges {
   name?: string;
-  archived?: true;
+  archived?: boolean;
 }
 
 export interface TaskChanges {

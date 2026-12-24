@@ -2,7 +2,15 @@ import { z } from 'zod';
 import { UserError } from '../core/errors.ts';
 import { find, match, type Named, nameOf } from '../core/names.ts';
 import type { Backend } from '../core/types.ts';
-import { openProject, optionalText, projectName, showTask, text, type View } from './shared.ts';
+import {
+  findToChange,
+  openProject,
+  optionalText,
+  projectName,
+  showTask,
+  text,
+  type View,
+} from './shared.ts';
 import { defineTool, type Tool } from './tool.ts';
 
 /** Long lists, such as an old "Done", would crowd out everything else. */
@@ -14,21 +22,14 @@ function assertNew(kind: string, existing: Named[], name: string): void {
   if (same) throw new UserError(`There is already a ${kind} called "${nameOf(same)}".`);
 }
 
-/**
- * Finds what to rename, archive or restore, and makes sure that its name won't
- * be ambiguous afterwards.
- */
-async function findToChange<T extends Named>(
+/** Finds what to change, and makes sure that its name won't be ambiguous afterwards. */
+async function findToRename<T extends Named>(
   kind: string,
   query: string,
   { name, archived }: { name?: string; archived?: boolean },
   load: (options: { archived: boolean }) => Promise<T[]>,
 ): Promise<T> {
-  const restoring = archived === false;
-  const open = await load({ archived: false });
-  const item = restoring
-    ? find(`archived ${kind}`, await load({ archived: true }), query)
-    : find(kind, open, query);
+  const { item, restoring, open } = await findToChange(kind, query, archived, load);
   if (name || restoring) {
     const others = open.filter(({ id }) => id !== item.id);
     assertNew(kind, others, name ?? nameOf(item));
@@ -119,7 +120,7 @@ export function projectTools(backend: Backend, view: View): Tool[] {
       }),
       effect: 'change',
       async run({ project: query, ...changes }) {
-        const { id } = await findToChange('project', query, changes, (options) =>
+        const { id } = await findToRename('project', query, changes, (options) =>
           backend.listProjects(options),
         );
         const { name, url } = await backend.updateProject(id, changes);
@@ -163,7 +164,7 @@ export function projectTools(backend: Backend, view: View): Tool[] {
       effect: 'change',
       async run({ project: query, list, before, ...changes }) {
         const project = find('project', await backend.listProjects(), query);
-        const { id } = await findToChange('list', list, changes, (options) =>
+        const { id } = await findToRename('list', list, changes, (options) =>
           backend.listLists(project.id, options),
         );
         const atEnd = before?.toLowerCase() === 'none';
@@ -197,9 +198,9 @@ export function projectTools(backend: Backend, view: View): Tool[] {
           member: text.describe('Their name as it is now.'),
           name: optionalText.describe('Their full name as it should be.'),
           archived: z
-            .literal(true)
+            .boolean()
             .optional()
-            .describe('Removes them, also from their tasks. add_member brings all of it back.'),
+            .describe('True removes them, also from their tasks. add_member undoes that.'),
         }),
         effect: 'change',
         async run({ member, ...changes }) {

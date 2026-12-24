@@ -19,7 +19,14 @@ export function createAgent({ model, tools, timeZone, place }: AgentOptions): Ja
   const toolSet: ToolSet = Object.fromEntries(
     tools.map(({ name, title, description, input, run }) => [
       name,
-      tool({ title, description, inputSchema: input, execute: (args) => run(args) }),
+      tool({
+        title,
+        description,
+        inputSchema: input,
+        // OpenAI would otherwise make the model fill in every optional field.
+        strict: false,
+        execute: (args) => run(args),
+      }),
     ]),
   );
   return new ToolLoopAgent({

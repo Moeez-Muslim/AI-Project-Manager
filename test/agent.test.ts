@@ -41,6 +41,15 @@ describe('createAgent', () => {
     expect(JSON.stringify(model.doGenerateCalls[2]?.prompt)).toContain('Pick a host');
   });
 
+  it('leaves optional fields optional', async () => {
+    const { model, agent } = start('Hello.');
+    await agent.generate({ prompt: 'Hi' });
+    const tools = model.doGenerateCalls[0]?.tools ?? [];
+    expect(tools.length).toBeGreaterThan(0);
+    // Leaving this out is not enough: OpenAI then tries to turn it on.
+    for (const tool of tools) expect(tool).toMatchObject({ strict: false });
+  });
+
   it('shows the model its mistakes so that it can correct them', async () => {
     await backend.createProject('Website');
     const { model, agent } = start(
