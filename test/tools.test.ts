@@ -24,8 +24,8 @@ const findTitles = async (input: object) =>
 
 beforeEach(async () => {
   const local = new LocalBackend(':memory:');
-  await local.addMember('John Doe');
-  await local.addMember('Aisha Khan');
+  await local.team.add('John Doe');
+  await local.team.add('Aisha Khan');
   backend = local;
   await call('create_project', { name: 'Website' });
 });
@@ -122,11 +122,25 @@ describe('projects', () => {
     expect(lists[0].hidden).toBe(3);
   });
 
-  it('only offers to add members when the backend can', () => {
+  it('renames and removes people', async () => {
+    const update = (changes: object) => call('update_member', { member: 'john doe', ...changes });
+    const tasks = [{ title: 'Homepage', assignees: ['John Doe'] }];
+    await call('create_tasks', { project: 'Website', tasks });
+    await expect(update({ name: 'aisha khan' })).rejects.toThrow('There is already a member');
+    expect(await update({ name: 'John Dow' })).toEqual({ updated: 'John Dow' });
+    expect(await findTitles({ assignee: 'John Dow' })).toEqual(['Homepage']);
+
+    const remove = { member: 'John Dow', archived: true };
+    expect(await call('update_member', remove)).toEqual({ archived: 'John Dow' });
+    expect((await call('view_project', { project: 'Website' })).members).toEqual(['Aisha Khan']);
+    expect(await findTitles({ assignee: 'nobody' })).toEqual(['Homepage']);
+  });
+
+  it('only offers to change who is on the team when the backend can', () => {
     const names = () => createTools({ backend, ...options }).map((tool) => tool.name);
-    expect(names()).toContain('add_member');
-    backend.addMember = undefined;
-    expect(names()).not.toContain('add_member');
+    expect(names()).toEqual(expect.arrayContaining(['add_member', 'update_member']));
+    backend.team = undefined;
+    expect(names().filter((name) => name.includes('member'))).toEqual([]);
   });
 });
 
@@ -368,6 +382,7 @@ it('tells the model which fields it has to fill in', () => {
     create_list: ['project', 'name'],
     update_list: ['project', 'list'],
     add_member: ['name'],
+    update_member: ['member'],
     find_tasks: [],
     create_tasks: ['project', 'tasks'],
     update_task: ['project', 'task'],

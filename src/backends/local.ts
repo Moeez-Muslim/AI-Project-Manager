@@ -12,6 +12,7 @@ import type {
   ProjectChanges,
   Task,
   TaskChanges,
+  Team,
 } from '../core/types.ts';
 
 /**
@@ -37,7 +38,8 @@ const MIGRATIONS = [
 
   CREATE TABLE members (
     id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL UNIQUE COLLATE NOCASE
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    archived INTEGER NOT NULL DEFAULT 0
   ) STRICT;
 
   CREATE TABLE tasks (
@@ -65,8 +67,9 @@ const SELECT_TASK = `
     CAST(id AS TEXT) AS id,
     CAST(list_id AS TEXT) AS listId,
     title, description, due, completed,
-    (SELECT json_group_array(CAST(member_id AS TEXT)) FROM assignees WHERE task_id = tasks.id)
-      AS assigneeIds
+    (SELECT json_group_array(CAST(members.id AS TEXT))
+     FROM assignees JOIN members ON members.id = member_id
+     WHERE task_id = tasks.id AND members.archived = 0) AS assigneeIds
   FROM tasks`;
 
 const NEXT_POSITION = `(SELECT COALESCE(MAX(position), 0) + 1 FROM tasks WHERE list_id = :listId)`;
@@ -157,19 +160,46 @@ export class LocalBackend implements Backend {
     });
   }
 
-  /** Members belong to the whole workspace, so they are the same for every project. */
-  async listMembers(): Promise<Member[]> {
-    return this.#all<Member>('SELECT CAST(id AS TEXT) AS id, name FROM members ORDER BY id');
+  /** Everyone is in every project. */
+  listMembers(): Promise<Member[]> {
+    return this.team.list();
   }
 
-  async addMember(name: string): Promise<Member> {
-    this.#run('INSERT INTO members (name) VALUES (:name) ON CONFLICT DO NOTHING', { name });
-    const [member] = this.#all<Member>(
-      'SELECT CAST(id AS TEXT) AS id, name FROM members WHERE name = :name',
-      { name },
-    );
-    return member as Member;
-  }
+  readonly team: Team = {
+    list: async () =>
+      this.#all<Member>(
+        'SELECT CAST(id AS TEXT) AS id, name FROM members WHERE archived = 0 ORDER BY id',
+      ),
+
+    add: async (name) => {
+      const [member] = this.#all<Member>(
+        `INSERT INTO members (name) VALUES (:name)
+         ON CONFLICT DO UPDATE SET archived = 0
+         RETURNING CAST(id AS TEXT) AS id, name`,
+        { name },
+      );
+      return member as Member;
+    },
+
+    update: async (id, { name, archived }) =>
+      this.#transaction(() => {
+        const [taken] = this.#all<Member>(
+          'SELECT name FROM members WHERE name = :name AND id <> :id',
+          { id, name: name ?? null },
+        );
+        if (taken) throw new UserError(`There is already a member called "${taken.name}".`);
+
+        const [member] = this.#all<Member>(
+          `UPDATE members
+           SET name = COALESCE(:name, name), archived = COALESCE(:archived, archived)
+           WHERE id = :id
+           RETURNING CAST(id AS TEXT) AS id, name`,
+          { id, name: name ?? null, archived: toFlag(archived) },
+        );
+        if (!member) throw new UserError(`There is no member with the ID ${id}.`);
+        return member;
+      }),
+  };
 
   async listTasks(projectId: string, { archived = false } = {}): Promise<Task[]> {
     const inOpenList = archived ? '' : 'AND archived = 0';

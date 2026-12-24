@@ -175,8 +175,8 @@ export function projectTools(backend: Backend, view: View): Tool[] {
     }),
   ];
 
-  const addMember = backend.addMember?.bind(backend);
-  if (addMember) {
+  const { team } = backend;
+  if (team) {
     tools.push(
       defineTool({
         name: 'add_member',
@@ -185,7 +185,27 @@ export function projectTools(backend: Backend, view: View): Tool[] {
         input: z.object({ name: text.describe('Their full name.') }),
         effect: 'add',
         async run({ name }) {
-          return { member: (await addMember(name)).name };
+          return { member: (await team.add(name)).name };
+        },
+      }),
+
+      defineTool({
+        name: 'update_member',
+        title: 'Update member',
+        description: 'Corrects the name of a person, or removes them.',
+        input: z.object({
+          member: text.describe('Their name as it is now.'),
+          name: optionalText.describe('Their full name as it should be.'),
+          archived: z
+            .literal(true)
+            .optional()
+            .describe('Removes them, also from their tasks. add_member brings all of it back.'),
+        }),
+        effect: 'change',
+        async run({ member, ...changes }) {
+          const { id } = find('member', await team.list(), member);
+          const { name } = await team.update(id, changes);
+          return { [changes.archived ? 'archived' : 'updated']: name };
         },
       }),
     );

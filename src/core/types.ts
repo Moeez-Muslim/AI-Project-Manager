@@ -49,6 +49,11 @@ export interface ListChanges {
   beforeId?: string | null;
 }
 
+export interface MemberChanges {
+  name?: string;
+  archived?: true;
+}
+
 export interface TaskChanges {
   title?: string;
   description?: string;
@@ -57,6 +62,18 @@ export interface TaskChanges {
   due?: string | null;
   completed?: boolean;
   archived?: boolean;
+}
+
+/** The people in a backend that keeps its own list of them, for all projects at once. */
+export interface Team {
+  list(): Promise<Member[]>;
+  /** Adds a person, or returns the one who already has that name. */
+  add(name: string): Promise<Member>;
+  /**
+   * Someone who is archived is no longer listed, or assigned to anything. Adding
+   * the same name again undoes that.
+   */
+  update(memberId: string, changes: MemberChanges): Promise<Member>;
 }
 
 /**
@@ -81,12 +98,10 @@ export interface Backend {
   createList(projectId: string, name: string, beforeId?: string): Promise<List>;
   updateList(projectId: string, listId: string, changes: ListChanges): Promise<List>;
 
+  /** The people who can be assigned tasks in a project. */
   listMembers(projectId: string): Promise<Member[]>;
-  /**
-   * Adds a person, or returns the one who already has that name. Left out by
-   * backends where people are invited some other way.
-   */
-  addMember?(name: string): Promise<Member>;
+  /** Left out by backends where people are invited some other way. */
+  team?: Team;
 
   /**
    * Open tasks, or archived ones if asked. Those in the same list are in the

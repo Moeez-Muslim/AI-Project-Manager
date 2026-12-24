@@ -13,8 +13,8 @@ const run = promisify(execFile);
 
 testBackend('Local', async () => {
   const backend = new LocalBackend(':memory:');
-  await backend.addMember('John Doe');
-  await backend.addMember('Aisha Khan');
+  await backend.team.add('John Doe');
+  await backend.team.add('Aisha Khan');
   return backend;
 });
 
@@ -66,9 +66,44 @@ describe('LocalBackend', () => {
 
   it('does not add the same person twice', async () => {
     const backend = new LocalBackend(':memory:');
-    const first = await backend.addMember('Aisha Khan');
-    expect(await backend.addMember('aisha khan')).toEqual(first);
+    const first = await backend.team.add('Aisha Khan');
+    expect(await backend.team.add('aisha khan')).toEqual(first);
     expect(await backend.listMembers()).toEqual([first]);
+  });
+
+  it('renames a person, but not to a name that is taken', async () => {
+    const backend = new LocalBackend(':memory:');
+    const { id } = await backend.team.add('Aisha Kahn');
+    expect(await backend.team.update(id, { name: 'aisha khan' })).toEqual({
+      id,
+      name: 'aisha khan',
+    });
+    expect((await backend.team.update(id, { name: 'Aisha Khan' })).name).toBe('Aisha Khan');
+
+    const john = await backend.team.add('John Doe');
+    await backend.team.update(john.id, { archived: true });
+    await expect(backend.team.update(id, { name: 'john doe' })).rejects.toThrow(
+      'There is already a member called "John Doe".',
+    );
+  });
+
+  it('takes a person off their tasks when they leave, and puts them back if they return', async () => {
+    const backend = new LocalBackend(':memory:');
+    const { id: projectId } = await backend.createProject('Website');
+    const { id: listId } = await backend.createList(projectId, 'To Do');
+    const aisha = await backend.team.add('Aisha Khan');
+    const john = await backend.team.add('John Doe');
+    const assigneeIds = [aisha.id, john.id];
+    await backend.createTask({ listId, title: 'Homepage', assigneeIds });
+    const assignees = async () => (await backend.listTasks(projectId))[0]?.assigneeIds;
+
+    await backend.team.update(john.id, { archived: true });
+    expect(await backend.listMembers()).toEqual([aisha]);
+    expect(await assignees()).toEqual([aisha.id]);
+
+    expect(await backend.team.add('john doe')).toEqual(john);
+    expect(await backend.listMembers()).toEqual([aisha, john]);
+    expect(await assignees()).toEqual(assigneeIds);
   });
 
   it('leaves nothing behind when a write fails', async () => {
