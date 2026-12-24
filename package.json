@@ -1,5 +1,46 @@
 {
   "name": "jarvis-pm",
   "version": "0.1.0",
-  "private": true
+  "description": "An open source AI project manager you talk to from your terminal, your AI apps, or your team chat.",
+  "keywords": [
+    "project-management",
+    "ai",
+    "agent",
+    "mcp",
+    "trello",
+    "slack",
+    "discord",
+    "kanban"
+  ],
+  "license": "MIT",
+  "author": "Moeez Muslim",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Moeez-Muslim/AI-Project-Manager.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc",
+    "lint": "biome check",
+    "format": "biome check --write",
+    "test": "vitest run",
+    "check": "npm run lint && npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "ai": "^7.1.20",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
 }
