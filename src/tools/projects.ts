@@ -37,6 +37,9 @@ async function findToChange<T extends Named>(
 }
 
 export function projectTools(backend: Backend, view: View): Tool[] {
+  const listNames = async (projectId: string) =>
+    (await backend.listLists(projectId)).map((list) => list.name);
+
   const tools = [
     defineTool({
       name: 'list_projects',
@@ -127,14 +130,47 @@ export function projectTools(backend: Backend, view: View): Tool[] {
     defineTool({
       name: 'create_list',
       title: 'Create list',
-      description: 'Adds a list to a project, after the existing ones.',
-      input: z.object({ project: projectName, name: text }),
+      description: 'Adds a list to a project.',
+      input: z.object({
+        project: projectName,
+        name: text,
+        before: optionalText.describe('The list to put it in front of. Defaults to the end.'),
+      }),
       effect: 'add',
-      async run(input) {
-        const { project, lists } = await openProject(backend, input.project);
-        assertNew('list', lists, input.name);
-        const list = await backend.createList(project.id, input.name);
-        return { created: list.name, project: project.name };
+      async run({ project: query, name, before }) {
+        const project = find('project', await backend.listProjects(), query);
+        const lists = await backend.listLists(project.id);
+        assertNew('list', lists, name);
+        await backend.createList(project.id, name, before && find('list', lists, before).id);
+        return { project: project.name, lists: await listNames(project.id) };
+      },
+    }),
+
+    defineTool({
+      name: 'update_list',
+      title: 'Update list',
+      description: 'Renames, moves or archives a list. Only the fields given are changed.',
+      input: z.object({
+        project: projectName,
+        list: text.describe('The list name or ID.'),
+        name: optionalText.describe('The new name.'),
+        before: optionalText.describe('The list to put it in front of. "none" puts it at the end.'),
+        archived: z
+          .boolean()
+          .optional()
+          .describe('True takes the list and its tasks off the board. False puts them back.'),
+      }),
+      effect: 'change',
+      async run({ project: query, list, before, ...changes }) {
+        const project = find('project', await backend.listProjects(), query);
+        const { id } = await findToChange('list', list, changes, (options) =>
+          backend.listLists(project.id, options),
+        );
+        const atEnd = before?.toLowerCase() === 'none';
+        const next =
+          before && !atEnd ? find('list', await backend.listLists(project.id), before) : undefined;
+        await backend.updateList(project.id, id, { ...changes, beforeId: atEnd ? null : next?.id });
+        return { project: project.name, lists: await listNames(project.id) };
       },
     }),
   ];

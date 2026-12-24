@@ -42,6 +42,13 @@ export interface ProjectChanges {
   archived?: boolean;
 }
 
+export interface ListChanges {
+  name?: string;
+  archived?: boolean;
+  /** The list it should come before, or null to put it last. */
+  beforeId?: string | null;
+}
+
 export interface TaskChanges {
   title?: string;
   description?: string;
@@ -68,10 +75,11 @@ export interface Backend {
   createProject(name: string): Promise<Project>;
   updateProject(projectId: string, changes: ProjectChanges): Promise<Project>;
 
-  /** Lists in the order they appear on the board. */
-  listLists(projectId: string): Promise<List[]>;
-  /** Adds a list after the existing ones. */
-  createList(projectId: string, name: string): Promise<List>;
+  /** Open lists in the order they appear on the board, or archived ones if asked. */
+  listLists(projectId: string, options?: { archived?: boolean }): Promise<List[]>;
+  /** Adds a list before another one, or after all of them. */
+  createList(projectId: string, name: string, beforeId?: string): Promise<List>;
+  updateList(projectId: string, listId: string, changes: ListChanges): Promise<List>;
 
   listMembers(projectId: string): Promise<Member[]>;
   /**
@@ -80,7 +88,10 @@ export interface Backend {
    */
   addMember?(name: string): Promise<Member>;
 
-  /** Open tasks in board order, or archived ones if asked. */
+  /**
+   * Open tasks, or archived ones if asked. Those in the same list are in the
+   * order they have there. An archived list takes its open tasks with it.
+   */
   listTasks(projectId: string, options?: { archived?: boolean }): Promise<Task[]>;
   createTask(task: NewTask): Promise<Task>;
   /** A task moved to another list goes to the bottom of it. */

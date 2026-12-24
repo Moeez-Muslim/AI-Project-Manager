@@ -61,6 +61,57 @@ export function testBackend(name: string, create: () => Backend | Promise<Backen
       ]);
     });
 
+    it('puts a list where it is told to', async () => {
+      const names = async () => (await backend.listLists(projectId)).map((list) => list.name);
+      await backend.createList(projectId, 'Review', done);
+      expect(await names()).toEqual(['To Do', 'Review', 'Done']);
+      await backend.createList(projectId, 'Ideas', todo);
+      expect(await names()).toEqual(['Ideas', 'To Do', 'Review', 'Done']);
+
+      await backend.updateList(projectId, done, { beforeId: todo });
+      expect(await names()).toEqual(['Ideas', 'Done', 'To Do', 'Review']);
+      await backend.updateList(projectId, done, { beforeId: null });
+      expect(await names()).toEqual(['Ideas', 'To Do', 'Review', 'Done']);
+    });
+
+    it('changes only what it is told about a list', async () => {
+      const changes = { name: 'Next', archived: undefined, beforeId: undefined };
+      expect(await backend.updateList(projectId, todo, changes)).toEqual({
+        id: todo,
+        name: 'Next',
+      });
+      expect(await backend.listLists(projectId)).toEqual([
+        { id: todo, name: 'Next' },
+        { id: done, name: 'Done' },
+      ]);
+    });
+
+    it('archives a list with its tasks, and puts them back in the same place', async () => {
+      await backend.createTask({ listId: todo, title: 'Buy domain' });
+      await backend.createTask({ listId: done, title: 'Choose a name' });
+      const before = await backend.listLists(projectId);
+
+      await backend.updateList(projectId, todo, { archived: true });
+      expect(await backend.listLists(projectId)).toEqual([{ id: done, name: 'Done' }]);
+      expect(await backend.listLists(projectId, { archived: true })).toEqual([
+        { id: todo, name: 'To Do' },
+      ]);
+      expect(await titles()).toEqual(['Choose a name']);
+      // The task itself was not archived.
+      expect(await titles({ archived: true })).toEqual([]);
+
+      await backend.updateList(projectId, todo, { archived: false });
+      expect(await backend.listLists(projectId)).toEqual(before);
+      expect((await titles()).toSorted()).toEqual(['Buy domain', 'Choose a name']);
+    });
+
+    it('still knows about an archived task when its list is archived too', async () => {
+      const task = await backend.createTask({ listId: todo, title: 'Old' });
+      await backend.updateTask(task.id, { archived: true });
+      await backend.updateList(projectId, todo, { archived: true });
+      expect(await titles({ archived: true })).toEqual(['Old']);
+    });
+
     it('lists members', async () => {
       const members = await backend.listMembers(projectId);
       expect(members.map((member) => member.name).sort()).toEqual(['Aisha Khan', 'John Doe']);

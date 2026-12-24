@@ -188,6 +188,12 @@ export function taskTools(backend: Backend, view: View): Tool[] {
           input.task,
         );
 
+        if (restoring && !list && !board.lists.some(({ id }) => id === task.listId)) {
+          throw new UserError(
+            `The list that "${task.title}" was in is archived too. Choose another list for it.`,
+          );
+        }
+
         const removed = findMembers(board, unassign);
         const assignees = new Set([...task.assigneeIds, ...findMembers(board, assign)]);
 

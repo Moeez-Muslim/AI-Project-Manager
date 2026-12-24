@@ -87,10 +87,31 @@ describe('projects', () => {
     expect(await findTitles({})).toEqual(['Homepage']);
   });
 
-  it('adds a list at the end', async () => {
-    await call('create_list', { project: 'Website', name: 'Blocked' });
-    const { lists } = await call('view_project', { project: 'Website' });
-    expect(lists.at(-1).name).toBe('Blocked');
+  it('adds a list at the end, or in front of another one', async () => {
+    const add = async (input: object) =>
+      (await call('create_list', { project: 'Website', ...input })).lists;
+    expect(await add({ name: 'Live' })).toEqual(['To Do', 'In Progress', 'Done', 'Live']);
+    expect(await add({ name: 'Review', before: 'done' })).toEqual([
+      'To Do',
+      'In Progress',
+      'Review',
+      'Done',
+      'Live',
+    ]);
+  });
+
+  it('renames, moves and archives a list', async () => {
+    const update = async (list: string, changes: object) =>
+      (await call('update_list', { project: 'Website', list, ...changes })).lists;
+    await expect(update('to do', { name: 'DONE' })).rejects.toThrow(
+      'There is already a list called "Done".',
+    );
+    expect(await update('to do', { name: 'Next' })).toEqual(['Next', 'In Progress', 'Done']);
+    expect(await update('Done', { before: 'next' })).toEqual(['Done', 'Next', 'In Progress']);
+    expect(await update('Done', { before: 'none' })).toEqual(['Next', 'In Progress', 'Done']);
+    expect(await update('Next', { archived: true })).toEqual(['In Progress', 'Done']);
+    await expect(update('Next', { name: 'Later' })).rejects.toThrow('No list called "Next".');
+    expect(await update('Next', { archived: false })).toEqual(['Next', 'In Progress', 'Done']);
   });
 
   it('shortens very long lists', async () => {
@@ -209,6 +230,14 @@ describe('update_task', () => {
     expect(await findTitles({})).toEqual(['Homepage']);
   });
 
+  it('asks where to put a task back if its list is gone', async () => {
+    await update({ archived: true });
+    await call('update_list', { project: 'Website', list: 'To Do', archived: true });
+    await expect(update({ archived: false })).rejects.toThrow('Choose another list');
+    const { updated } = await update({ archived: false, list: 'Done' });
+    expect(updated.list).toBe('Done');
+  });
+
   it('needs an ID when two tasks have the same title', async () => {
     await call('create_tasks', { project: 'Website', tasks: [{ title: 'Homepage' }] });
     await expect(update({ completed: true })).rejects.toThrow('Use an ID instead: 1, 2.');
@@ -325,13 +354,24 @@ describe('calendar', () => {
   });
 });
 
-it('describes every tool to the model', () => {
-  const everything = { backend, calendar: {} as Calendar, ...options };
-  for (const tool of createTools(everything)) {
-    const schema = z.toJSONSchema(tool.input, { io: 'input' });
-    expect(schema.type).toBe('object');
-    // Fields that fall back to a default must not look required.
-    const optional = ['list', 'due', 'description', 'text', 'assignee'];
-    for (const field of schema.required ?? []) expect(optional).not.toContain(field);
-  }
+it('tells the model which fields it has to fill in', () => {
+  const tools = createTools({ backend, calendar: {} as Calendar, ...options });
+  const required = tools.map(({ name, input }) => [
+    name,
+    z.toJSONSchema(input, { io: 'input' }).required ?? [],
+  ]);
+  expect(Object.fromEntries(required)).toEqual({
+    list_projects: [],
+    view_project: ['project'],
+    create_project: ['name'],
+    update_project: ['project'],
+    create_list: ['project', 'name'],
+    update_list: ['project', 'list'],
+    add_member: ['name'],
+    find_tasks: [],
+    create_tasks: ['project', 'tasks'],
+    update_task: ['project', 'task'],
+    list_events: ['from', 'to'],
+    create_event: ['title', 'start'],
+  });
 });

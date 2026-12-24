@@ -18,6 +18,7 @@ function fakeTrello() {
 
   /** New items go to the top unless told otherwise, as lists do in Trello. */
   const place = (siblings: Row[], pos: unknown) => {
+    if (typeof pos === 'number') return pos;
     const all = siblings.map((row) => row.pos);
     return pos === 'bottom' ? Math.max(0, ...all) + 1024 : Math.min(2048, ...all) / 2;
   };
@@ -26,6 +27,11 @@ function fakeTrello() {
     const created = { id, pos, shortUrl: `https://trello.com/x/${id}`, closed: false, ...row };
     rows.push(created);
     return created;
+  };
+  const change = (rows: Row[], id: string | undefined, changes: object) => {
+    const row = rows.find((candidate) => candidate.id === id);
+    if (!row) return new Response('The requested resource was not found.', { status: 404 });
+    return Response.json(Object.assign(row, changes));
   };
   const members = (value: unknown) =>
     String(value ?? '')
@@ -48,20 +54,29 @@ function fakeTrello() {
         if (body.defaultLists !== false) throw new Error('Would add default lists');
         return Response.json(add(boards, { name: body.name }));
       case 'PUT boards/*':
-        return Response.json(Object.assign(boards.find((board) => board.id === id) ?? {}, body));
-      case 'GET boards/*/lists':
-        return Response.json(
-          lists.filter((list) => list.idBoard === id).toSorted((a, b) => a.pos - b.pos),
-        );
+        return change(boards, id, body);
+      case 'GET boards/*/lists': {
+        const closed = url.searchParams.get('filter') === 'closed';
+        return Response.json(lists.filter((list) => list.idBoard === id && list.closed === closed));
+      }
       case 'POST lists': {
         const siblings = lists.filter((list) => list.idBoard === body.idBoard);
-        return Response.json(add(lists, body, place(siblings, body.pos)));
+        const { pos, ...fields } = body;
+        return Response.json(add(lists, fields, place(siblings, pos)));
+      }
+      case 'PUT lists/*': {
+        const { pos, ...fields } = body;
+        const idBoard = lists.find((list) => list.id === id)?.idBoard;
+        const siblings = lists.filter((list) => list.idBoard === idBoard);
+        return change(lists, id, { ...fields, ...(pos && { pos: place(siblings, pos) }) });
       }
       case 'GET boards/*/members':
         return Response.json(MEMBERS);
       case 'GET boards/*/cards/*': {
-        const onBoard = lists.filter((list) => list.idBoard === id).map((list) => list.id);
         const closed = path[3] === 'closed';
+        const onBoard = lists
+          .filter((list) => list.idBoard === id && (closed || !list.closed))
+          .map((list) => list.id);
         return Response.json(
           cards.filter((card) => onBoard.includes(String(card.idList)) && card.closed === closed),
         );

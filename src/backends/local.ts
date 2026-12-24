@@ -5,6 +5,7 @@ import { UserError } from '../core/errors.ts';
 import type {
   Backend,
   List,
+  ListChanges,
   Member,
   NewTask,
   Project,
@@ -28,9 +29,11 @@ const MIGRATIONS = [
   CREATE TABLE lists (
     id INTEGER PRIMARY KEY,
     project_id INTEGER NOT NULL REFERENCES projects (id),
-    name TEXT NOT NULL
+    position INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    archived INTEGER NOT NULL DEFAULT 0
   ) STRICT;
-  CREATE INDEX lists_by_project ON lists (project_id);
+  CREATE INDEX lists_by_project ON lists (project_id, position);
 
   CREATE TABLE members (
     id INTEGER PRIMARY KEY,
@@ -117,19 +120,41 @@ export class LocalBackend implements Backend {
     return project;
   }
 
-  async listLists(projectId: string): Promise<List[]> {
+  async listLists(projectId: string, { archived = false } = {}): Promise<List[]> {
     return this.#all<List>(
-      'SELECT CAST(id AS TEXT) AS id, name FROM lists WHERE project_id = :projectId ORDER BY id',
-      { projectId },
+      `SELECT CAST(id AS TEXT) AS id, name FROM lists
+       WHERE project_id = :projectId AND archived = :archived
+       ORDER BY position`,
+      { projectId, archived: Number(archived) },
     );
   }
 
-  async createList(projectId: string, name: string): Promise<List> {
-    const id = this.#insert('INSERT INTO lists (project_id, name) VALUES (:projectId, :name)', {
-      projectId,
-      name,
+  async createList(projectId: string, name: string, beforeId?: string): Promise<List> {
+    return this.#transaction(() => {
+      const position = this.#makeRoom(projectId, beforeId);
+      const id = this.#insert(
+        'INSERT INTO lists (project_id, position, name) VALUES (:projectId, :position, :name)',
+        { projectId, position, name },
+      );
+      return { id, name };
     });
-    return { id, name };
+  }
+
+  async updateList(projectId: string, id: string, changes: ListChanges): Promise<List> {
+    return this.#transaction(() => {
+      const { name, archived, beforeId } = changes;
+      const position = beforeId === undefined ? null : this.#makeRoom(projectId, beforeId);
+      const [list] = this.#all<List>(
+        `UPDATE lists
+         SET name = COALESCE(:name, name), archived = COALESCE(:archived, archived),
+           position = COALESCE(:position, position)
+         WHERE id = :id AND project_id = :projectId
+         RETURNING CAST(id AS TEXT) AS id, name`,
+        { id, projectId, name: name ?? null, archived: toFlag(archived), position },
+      );
+      if (!list) throw new UserError(`There is no list with the ID ${id}.`);
+      return list;
+    });
   }
 
   /** Members belong to the whole workspace, so they are the same for every project. */
@@ -147,9 +172,10 @@ export class LocalBackend implements Backend {
   }
 
   async listTasks(projectId: string, { archived = false } = {}): Promise<Task[]> {
+    const inOpenList = archived ? '' : 'AND archived = 0';
     return this.#all(
       `${SELECT_TASK}
-       WHERE list_id IN (SELECT id FROM lists WHERE project_id = :projectId)
+       WHERE list_id IN (SELECT id FROM lists WHERE project_id = :projectId ${inOpenList})
          AND archived = :archived
        ORDER BY list_id, position`,
       { projectId, archived: Number(archived) },
@@ -203,6 +229,24 @@ export class LocalBackend implements Backend {
       if (changes.assigneeIds) this.#setAssignees(id, changes.assigneeIds);
       return this.#getTask(id);
     });
+  }
+
+  /** The position in front of a list, which is made free first, or the one after all lists. */
+  #makeRoom(projectId: string, beforeId?: string | null): number {
+    const [row] = this.#all<{ position: number }>(
+      beforeId
+        ? 'SELECT position FROM lists WHERE id = :beforeId AND project_id = :projectId'
+        : `SELECT COALESCE(MAX(position), 0) + 1 AS position FROM lists
+           WHERE project_id = :projectId`,
+      beforeId ? { projectId, beforeId } : { projectId },
+    );
+    if (!row) throw new UserError(`There is no list with the ID ${beforeId}.`);
+    this.#run(
+      `UPDATE lists SET position = position + 1
+       WHERE project_id = :projectId AND position >= :position`,
+      { projectId, position: row.position },
+    );
+    return row.position;
   }
 
   #getTask(id: string): Task {

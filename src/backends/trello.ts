@@ -3,6 +3,7 @@ import { UserError } from '../core/errors.ts';
 import type {
   Backend,
   List,
+  ListChanges,
   Member,
   NewTask,
   Project,
@@ -24,6 +25,12 @@ interface TrelloBoard {
   shortUrl: string;
 }
 
+interface TrelloList {
+  id: string;
+  name: string;
+  pos: number;
+}
+
 interface TrelloCard {
   id: string;
   name: string;
@@ -41,6 +48,8 @@ const toProject = (board: TrelloBoard): Project => ({
   name: board.name,
   url: board.shortUrl,
 });
+
+const toList = ({ id, name }: TrelloList): List => ({ id, name });
 
 const toTask = (card: TrelloCard): Task => ({
   id: card.id,
@@ -90,21 +99,23 @@ export class TrelloBackend implements Backend {
     );
   }
 
-  async listLists(projectId: string): Promise<List[]> {
-    const lists = await this.#get<List[]>(`/boards/${projectId}/lists`, {
-      filter: 'open',
-      fields: 'name',
-    });
-    return lists.map(({ id, name }) => ({ id, name }));
+  async listLists(projectId: string, options?: { archived?: boolean }): Promise<List[]> {
+    return (await this.#getLists(projectId, options)).map(toList);
   }
 
-  async createList(projectId: string, name: string): Promise<List> {
-    const list = await this.#send<List>('POST', '/lists', {
-      idBoard: projectId,
-      name,
-      pos: 'bottom',
-    });
-    return { id: list.id, name: list.name };
+  async createList(projectId: string, name: string, beforeId?: string): Promise<List> {
+    const pos = await this.#placeBefore(projectId, beforeId);
+    return toList(
+      await this.#send<TrelloList>('POST', '/lists', { idBoard: projectId, name, pos }),
+    );
+  }
+
+  async updateList(projectId: string, listId: string, changes: ListChanges): Promise<List> {
+    const { name, archived, beforeId } = changes;
+    const pos = beforeId === undefined ? undefined : await this.#placeBefore(projectId, beforeId);
+    return toList(
+      await this.#send<TrelloList>('PUT', `/lists/${listId}`, { name, closed: archived, pos }),
+    );
   }
 
   async listMembers(projectId: string): Promise<Member[]> {
@@ -148,6 +159,24 @@ export class TrelloBackend implements Backend {
         ...(changes.listId && { idList: changes.listId, pos: 'bottom' }),
       }),
     );
+  }
+
+  async #getLists(projectId: string, { archived = false } = {}): Promise<TrelloList[]> {
+    const lists = await this.#get<TrelloList[]>(`/boards/${projectId}/lists`, {
+      filter: archived ? 'closed' : 'open',
+      fields: 'name,pos',
+    });
+    return lists.toSorted((a, b) => a.pos - b.pos);
+  }
+
+  /** Trello keeps lists in order by number, so one in between gets a number in between. */
+  async #placeBefore(projectId: string, beforeId?: string | null): Promise<number | 'bottom'> {
+    if (!beforeId) return 'bottom';
+    const lists = await this.#getLists(projectId);
+    const index = lists.findIndex((list) => list.id === beforeId);
+    const next = lists[index];
+    if (!next) throw new UserError(`There is no list with the ID ${beforeId}.`);
+    return ((lists[index - 1]?.pos ?? 0) + next.pos) / 2;
   }
 
   #get<T>(path: string, query: Record<string, string> = {}): Promise<T> {
