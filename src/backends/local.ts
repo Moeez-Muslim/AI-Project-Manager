@@ -71,9 +71,9 @@ export class LocalBackend implements Backend {
 
   constructor(path: string) {
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    this.#db = new DatabaseSync(path);
-    // The terminal, the MCP server and the bot may all have this file open.
-    this.#db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
+    // The terminal, the MCP server and the bot may all have this file open. The
+    // timeout makes them wait for each other.
+    this.#db = new DatabaseSync(path, { timeout: 5000 });
     this.#migrate();
   }
 
