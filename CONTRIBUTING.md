@@ -7,7 +7,7 @@ Bug reports and ideas are welcome as [issues](https://github.com/Moeez-Muslim/AI
 ```sh
 git clone https://github.com/Moeez-Muslim/AI-Project-Manager.git
 cd AI-Project-Manager
-npm install
+npm ci
 cp .env.example .env
 ```
 

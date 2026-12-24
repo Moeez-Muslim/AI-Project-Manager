@@ -26,16 +26,16 @@ I created the project Website launch with five tasks in To Do:
 
 ## Get started
 
-You need [Node.js](https://nodejs.org) 22.18 or later, and a key from a model provider or [Ollama](https://ollama.com).
+You need [Node.js](https://nodejs.org) 22.18 or later, and a key from a model provider or [Ollama](https://ollama.com). Node.js 22 shows a warning about SQLite each time, which you can ignore. Later versions don't.
 
 ```sh
 git clone https://github.com/Moeez-Muslim/AI-Project-Manager.git
 cd AI-Project-Manager
-npm install
+npm ci
 npm link
 ```
 
-The last command makes `jarvis` available everywhere on your computer. Without it, `npm start` in this folder does the same. To update later, run `git pull` and `npm install`.
+The last command makes `jarvis` available everywhere on your computer. Without it, `npm start` in this folder does the same. To update later, run `git pull` and `npm ci`.
 
 Next, make a file for your settings:
 
