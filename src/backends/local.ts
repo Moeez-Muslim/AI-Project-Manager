@@ -183,11 +183,17 @@ export class LocalBackend implements Backend {
 
     update: async (id, { name, archived }) =>
       this.#transaction(() => {
-        const [taken] = this.#all<Member>(
-          'SELECT name FROM members WHERE name = :name AND id <> :id',
+        const [taken] = this.#all<{ name: string; archived: number }>(
+          'SELECT name, archived FROM members WHERE name = :name AND id <> :id',
           { id, name: name ?? null },
         );
-        if (taken) throw new UserError(`There is already a member called "${taken.name}".`);
+        if (taken) {
+          throw new UserError(
+            taken.archived
+              ? `"${taken.name}" was removed earlier. Adding them again brings them back.`
+              : `There is already a member called "${taken.name}".`,
+          );
+        }
 
         const [member] = this.#all<Member>(
           `UPDATE members

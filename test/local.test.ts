@@ -83,7 +83,7 @@ describe('LocalBackend', () => {
     const john = await backend.team.add('John Doe');
     await backend.team.update(john.id, { archived: true });
     await expect(backend.team.update(id, { name: 'john doe' })).rejects.toThrow(
-      'There is already a member called "John Doe".',
+      '"John Doe" was removed earlier. Adding them again brings them back.',
     );
   });
 
