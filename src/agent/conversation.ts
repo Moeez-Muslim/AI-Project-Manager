@@ -76,7 +76,8 @@ export class Conversation {
           if (!empty) yield { type: 'text', text: '\n\n' };
           break;
         case 'text-delta':
-          empty = false;
+          // Some models end with a line break and nothing else.
+          if (part.text.trim()) empty = false;
           yield { type: 'text', text: part.text };
           break;
         case 'tool-input-start':

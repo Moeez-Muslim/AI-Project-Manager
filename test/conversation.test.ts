@@ -149,6 +149,7 @@ describe('Conversation', () => {
     ['cut off', [...words('It is'), finish('length')], 'It is\n\n(The answer was cut off'],
     ['declined', [finish('content-filter')], '(The model declined to answer this.)'],
     ['empty', [finish('stop')], '(No answer.)'],
+    ['blank', [...words(' \n'), finish('stop')], '(No answer.)'],
   ])('explains an answer that is %s', async (_, answer, shown) => {
     const conversation = converse(brokenModel(answer));
     expect(await read(conversation.send('Hi'))).toContain(shown);
