@@ -1,7 +1,0 @@
-{
-  "name": "react-agents",
-  "main": "index.tsx",
-  "dependencies": {
-    "playwright-core": "file:./packages/playwright-core"
-  }
-}
