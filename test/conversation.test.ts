@@ -1,4 +1,4 @@
-import { APICallError, simulateReadableStream } from 'ai';
+import { APICallError, type ModelMessage, simulateReadableStream } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createAgent } from '../src/agent/agent.ts';
@@ -17,10 +17,11 @@ beforeEach(() => {
   backend = new LocalBackend(':memory:');
 });
 
-const converse = (model: MockLanguageModelV4) =>
+const converse = (model: MockLanguageModelV4, earlier?: ModelMessage[]) =>
   new Conversation(
-    createAgent({ model, tools: createTools({ backend, timeZone }), timeZone }),
+    createAgent({ model, tools: createTools({ backend, timeZone }), timeZone, place: 'terminal' }),
     timeZone,
+    earlier,
   );
 
 const start = (...steps: Step[]) => {
@@ -76,6 +77,13 @@ describe('Conversation', () => {
     expect(sentTo(model)).toMatchObject([
       { role: 'user', content: [{ text: '[Friday 2026-12-25 14:00, Aisha Khan] Hi' }] },
     ]);
+  });
+
+  it('can join a conversation that is already going', async () => {
+    const model = scriptedModel('Hello.');
+    const conversation = converse(model, [{ role: 'user', content: 'Hi' }]);
+    expect(await read(conversation.answer())).toBe('Hello.');
+    expect(sentTo(model)).toMatchObject([{ role: 'user', content: [{ text: 'Hi' }] }]);
   });
 
   it('never changes what was sent before, even after a tool failed', async () => {

@@ -17,7 +17,8 @@ describe('createAgent', () => {
 
   const start = (...steps: Step[]) => {
     const model = scriptedModel(...steps);
-    const agent = createAgent({ model, tools: createTools({ backend, timeZone }), timeZone });
+    const tools = createTools({ backend, timeZone });
+    const agent = createAgent({ model, tools, timeZone, place: 'terminal' });
     return { model, agent };
   };
 
@@ -73,13 +74,13 @@ describe('createAgent', () => {
 
 describe('instructions', () => {
   it('never change during a conversation, so they hold no date', () => {
-    expect(instructions(timeZone)).toContain('Asia/Karachi');
-    expect(instructions(timeZone)).not.toMatch(/\d{4}/);
+    expect(instructions(timeZone, 'terminal')).toContain('Asia/Karachi');
+    expect(instructions(timeZone, 'terminal')).not.toMatch(/\d{4}/);
   });
 
   it('ask for plain text only where Markdown is not shown', () => {
-    expect(instructions(timeZone, { plainText: true })).toMatch(/\n- Write plain text\..+$/);
-    expect(instructions(timeZone)).not.toContain('plain text');
+    expect(instructions(timeZone, 'terminal')).toMatch(/\n- Write plain text\..+$/);
+    expect(instructions(timeZone, 'team chat')).not.toContain('plain text');
   });
 });
 

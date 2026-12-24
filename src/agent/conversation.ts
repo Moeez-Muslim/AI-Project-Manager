@@ -36,14 +36,19 @@ export class Conversation {
   }
 
   /** Sends a message and gives back the answer while it is being written. */
-  async *send(
+  send(
     text: string,
     { from, at = new Date(), signal }: MessageOptions = {},
   ): AsyncGenerator<AnswerPart> {
     const content = stampMessage(text, { at, from, timeZone: this.#timeZone });
     this.#messages.push({ role: 'user', content });
+    return this.answer(signal);
+  }
+
+  /** Answers the last message. */
+  async *answer(signal?: AbortSignal): AsyncGenerator<AnswerPart> {
     try {
-      yield* this.#answer(signal);
+      yield* this.#stream(signal);
     } finally {
       // Some models only accept messages that take turns.
       if (this.#messages.at(-1)?.role !== 'assistant') {
@@ -52,7 +57,7 @@ export class Conversation {
     }
   }
 
-  async *#answer(signal?: AbortSignal): AsyncGenerator<AnswerPart> {
+  async *#stream(signal?: AbortSignal): AsyncGenerator<AnswerPart> {
     const { fullStream } = await this.#agent.stream({
       messages: [...this.#messages],
       abortSignal: signal,

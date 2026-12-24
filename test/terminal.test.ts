@@ -19,7 +19,7 @@ const start = (...steps: Step[]) => {
   const terminal = fakeTerminal();
   const model = scriptedModel(...steps);
   const tools = createTools({ backend: new LocalBackend(':memory:'), timeZone: 'UTC' });
-  const agent = createAgent({ model, tools, timeZone: 'UTC', plainText: true });
+  const agent = createAgent({ model, tools, timeZone: 'UTC', place: 'terminal' });
   const done = chat(new Conversation(agent, 'UTC'), 'Aisha Khan', terminal);
   const messages = () =>
     model.doStreamCalls

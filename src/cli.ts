@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import type { Place } from './agent/instructions.ts';
 import { LocalBackend } from './backends/local.ts';
 import { TrelloBackend } from './backends/trello.ts';
 import { GoogleCalendar } from './calendars/google.ts';
@@ -26,16 +27,16 @@ function connectTools({ trello, databasePath, googleCalendar, timeZone }: Config
 }
 
 /** The packages that talk to models take a while to load, so only load them when needed. */
-async function startConversation(config: Config) {
-  const { timeZone } = config;
-  const [{ createAgent }, { Conversation }, { loadModel }] = await Promise.all([
-    import('./agent/agent.ts'),
-    import('./agent/conversation.ts'),
-    import('./agent/model.ts'),
-  ]);
+async function loadAgent(config: Config, place: Place) {
+  const { createAgent } = await import('./agent/agent.ts');
+  const { loadModel } = await import('./agent/model.ts');
   const model = await loadModel(config.model);
-  const agent = createAgent({ model, tools: connectTools(config), timeZone, plainText: true });
-  return new Conversation(agent, timeZone);
+  return createAgent({ model, tools: connectTools(config), timeZone: config.timeZone, place });
+}
+
+async function startConversation(config: Config) {
+  const { Conversation } = await import('./agent/conversation.ts');
+  return new Conversation(await loadAgent(config, 'terminal'), config.timeZone);
 }
 
 function readVersion(): string {

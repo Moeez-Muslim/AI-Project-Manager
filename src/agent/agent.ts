@@ -1,6 +1,6 @@
 import { isStepCount, type LanguageModel, ToolLoopAgent, type ToolSet, tool } from 'ai';
 import type { Tool } from '../tools/index.ts';
-import { instructions } from './instructions.ts';
+import { instructions, type Place } from './instructions.ts';
 
 /** Stops a confused model from going round in circles at someone's expense. */
 const MAX_STEPS = 20;
@@ -9,14 +9,13 @@ export interface AgentOptions {
   model: LanguageModel;
   tools: Tool[];
   timeZone: string;
-  /** For places that show Markdown as it is, such as a terminal. */
-  plainText?: boolean;
+  place: Place;
 }
 
 export type JarvisAgent = ToolLoopAgent<never, ToolSet>;
 
 /** The model, its instructions and the tools, ready to be given messages. */
-export function createAgent({ model, tools, timeZone, plainText }: AgentOptions): JarvisAgent {
+export function createAgent({ model, tools, timeZone, place }: AgentOptions): JarvisAgent {
   const toolSet: ToolSet = Object.fromEntries(
     tools.map(({ name, title, description, input, run }) => [
       name,
@@ -25,7 +24,7 @@ export function createAgent({ model, tools, timeZone, plainText }: AgentOptions)
   );
   return new ToolLoopAgent({
     model,
-    instructions: instructions(timeZone, { plainText }),
+    instructions: instructions(timeZone, place),
     tools: toolSet,
     stopWhen: isStepCount(MAX_STEPS),
     // Errors also arrive in the answer, where they are shown to the person.
