@@ -1,17 +1,19 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { LocalBackend } from '../src/backends/local.ts';
-import type { Backend } from '../src/core/types.ts';
+import type { Backend, Calendar, CalendarEvent, NewCalendarEvent } from '../src/core/types.ts';
 import { createTools } from '../src/tools/index.ts';
 
 // Friday 25 December 2026, 14:00 in Karachi.
 const options = { timeZone: 'Asia/Karachi', now: () => new Date('2026-12-25T09:00:00Z') };
 
 let backend: Backend;
+let calendar: Calendar | undefined;
 
 /** Calls a tool the way an interface does: check the input, then run it. */
 async function call(name: string, input: object = {}) {
-  const tool = createTools({ backend, ...options }).find((candidate) => candidate.name === name);
+  const tools = createTools({ backend, calendar, ...options });
+  const tool = tools.find((candidate) => candidate.name === name);
   if (!tool) throw new Error(`No such tool: ${name}`);
   // biome-ignore lint/suspicious/noExplicitAny: each tool returns its own shape.
   return (await tool.run(tool.input.parse(input))) as any;
@@ -244,8 +246,59 @@ describe('find_tasks', () => {
   });
 });
 
+describe('calendar', () => {
+  let events: CalendarEvent[];
+
+  beforeEach(() => {
+    events = [];
+    calendar = {
+      listEvents: async () => events,
+      async createEvent({ title, start, end }: NewCalendarEvent) {
+        const event = { title, start, end, url: 'https://calendar.test/1' };
+        events.push(event);
+        return event;
+      },
+    };
+    return () => {
+      calendar = undefined;
+    };
+  });
+
+  it('is only offered when there is one', () => {
+    const names = (tools: { name: string }[]) => tools.map((tool) => tool.name);
+    expect(names(createTools({ backend, calendar, ...options }))).toContain('create_event');
+    expect(names(createTools({ backend, ...options }))).not.toContain('create_event');
+  });
+
+  it('books a meeting in local time', async () => {
+    const { created } = await call('create_event', { title: 'Kickoff', start: '2026-12-26 10:00' });
+    expect(created).toEqual({
+      title: 'Kickoff',
+      start: '2026-12-26 10:00',
+      end: '2026-12-26 11:00',
+      url: 'https://calendar.test/1',
+    });
+    expect(events[0]?.start).toBe('2026-12-26T05:00:00.000Z');
+  });
+
+  it('refuses to book a meeting in the past', async () => {
+    const meeting = { title: 'Team sync', start: '2023-11-20 10:00' };
+    await expect(call('create_event', meeting)).rejects.toThrow(
+      '2023-11-20 10:00 is in the past. It is now 2026-12-25 14:00.',
+    );
+    expect(events).toEqual([]);
+  });
+
+  it('leaves the dates of all-day events alone', async () => {
+    events = [{ title: 'Holiday', start: '2026-12-31', end: '2027-01-01' }];
+    const result = await call('list_events', { from: '2026-12-31', to: '2026-12-31' });
+    expect(result.events).toEqual(events);
+  });
+});
+
 it('describes every tool to the model', () => {
-  for (const tool of createTools({ backend, ...options })) {
+  const everything = { backend, calendar: {} as Calendar, ...options };
+  for (const tool of createTools(everything)) {
     const schema = z.toJSONSchema(tool.input, { io: 'input' });
     expect(schema.type).toBe('object');
     // Fields that fall back to a default must not look required.

@@ -79,3 +79,25 @@ export interface Backend {
   /** A task moved to another list goes to the bottom of it. */
   updateTask(taskId: string, changes: TaskChanges): Promise<Task>;
 }
+
+export interface CalendarEvent {
+  title: string;
+  /** A UTC timestamp, or YYYY-MM-DD for an event that lasts all day. */
+  start: string;
+  /** Like start. For an event that lasts all day, this is its last day. */
+  end: string;
+  url?: string;
+}
+
+export interface NewCalendarEvent {
+  title: string;
+  description?: string;
+  start: string;
+  end: string;
+}
+
+export interface Calendar {
+  /** Events that overlap the period, in order of when they start. */
+  listEvents(from: string, to: string): Promise<CalendarEvent[]>;
+  createEvent(event: NewCalendarEvent): Promise<CalendarEvent>;
+}

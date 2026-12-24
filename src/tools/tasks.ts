@@ -5,6 +5,7 @@ import { find, match } from '../core/names.ts';
 import type { Backend, Member, NewTask, Project, Task } from '../core/types.ts';
 import {
   type Board,
+  DATE_HELP,
   isOverdue,
   loadBoard,
   openProject,
@@ -19,7 +20,6 @@ import { defineTool, type Tool } from './tool.ts';
 const MAX_FOUND = 100;
 const PROJECTS_AT_ONCE = 10;
 
-const DATE_HELP = 'YYYY-MM-DD, or YYYY-MM-DD HH:mm in local time.';
 const memberNames = z.array(text).optional();
 
 const findMembers = (board: Board, names: string[] = []) =>

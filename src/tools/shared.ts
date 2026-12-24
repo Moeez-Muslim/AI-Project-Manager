@@ -25,6 +25,8 @@ export const optionalText = z
   .optional()
   .transform((value) => value || undefined);
 
+export const DATE_HELP = 'YYYY-MM-DD, or YYYY-MM-DD HH:mm in local time.';
+
 export const projectName = text.describe('The project name or ID.');
 
 export async function openProject(backend: Backend, query: string): Promise<Board> {
