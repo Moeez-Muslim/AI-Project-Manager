@@ -36,7 +36,12 @@ export interface NewTask {
   due?: string;
 }
 
-/** Fields that are left out or undefined are not changed. */
+/** In all of these, fields that are left out or undefined are not changed. */
+export interface ProjectChanges {
+  name?: string;
+  archived?: boolean;
+}
+
 export interface TaskChanges {
   title?: string;
   description?: string;
@@ -58,8 +63,10 @@ export interface TaskChanges {
  * and it can be undone.
  */
 export interface Backend {
-  listProjects(): Promise<Project[]>;
+  /** Open projects, or archived ones if asked. */
+  listProjects(options?: { archived?: boolean }): Promise<Project[]>;
   createProject(name: string): Promise<Project>;
+  updateProject(projectId: string, changes: ProjectChanges): Promise<Project>;
 
   /** Lists in the order they appear on the board. */
   listLists(projectId: string): Promise<List[]>;

@@ -2,7 +2,16 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { UserError } from '../core/errors.ts';
-import type { Backend, List, Member, NewTask, Project, Task, TaskChanges } from '../core/types.ts';
+import type {
+  Backend,
+  List,
+  Member,
+  NewTask,
+  Project,
+  ProjectChanges,
+  Task,
+  TaskChanges,
+} from '../core/types.ts';
 
 /**
  * Each entry moves the database up one version. Never edit one that has been
@@ -12,7 +21,8 @@ const MIGRATIONS = [
   `
   CREATE TABLE projects (
     id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL
+    name TEXT NOT NULL,
+    archived INTEGER NOT NULL DEFAULT 0
   ) STRICT;
 
   CREATE TABLE lists (
@@ -58,6 +68,9 @@ const SELECT_TASK = `
 
 const NEXT_POSITION = `(SELECT COALESCE(MAX(position), 0) + 1 FROM tasks WHERE list_id = :listId)`;
 
+/** SQLite has no true and false. Null means that nothing changes. */
+const toFlag = (value?: boolean) => (value === undefined ? null : Number(value));
+
 const toTask = (row: Record<string, unknown>) =>
   ({
     ...row,
@@ -81,12 +94,27 @@ export class LocalBackend implements Backend {
     this.#db.close();
   }
 
-  async listProjects(): Promise<Project[]> {
-    return this.#all<Project>('SELECT CAST(id AS TEXT) AS id, name FROM projects ORDER BY id');
+  async listProjects({ archived = false } = {}): Promise<Project[]> {
+    return this.#all<Project>(
+      `SELECT CAST(id AS TEXT) AS id, name FROM projects WHERE archived = :archived ORDER BY id`,
+      { archived: Number(archived) },
+    );
   }
 
   async createProject(name: string): Promise<Project> {
     return { id: this.#insert('INSERT INTO projects (name) VALUES (:name)', { name }), name };
+  }
+
+  async updateProject(id: string, { name, archived }: ProjectChanges): Promise<Project> {
+    const [project] = this.#all<Project>(
+      `UPDATE projects
+       SET name = COALESCE(:name, name), archived = COALESCE(:archived, archived)
+       WHERE id = :id
+       RETURNING CAST(id AS TEXT) AS id, name`,
+      { id, name: name ?? null, archived: toFlag(archived) },
+    );
+    if (!project) throw new UserError(`There is no project with the ID ${id}.`);
+    return project;
   }
 
   async listLists(projectId: string): Promise<List[]> {

@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { UserError } from '../core/errors.ts';
-import { match, type Named, nameOf } from '../core/names.ts';
+import { find, match, type Named, nameOf } from '../core/names.ts';
 import type { Backend } from '../core/types.ts';
-import { openProject, projectName, showTask, text, type View } from './shared.ts';
+import { openProject, optionalText, projectName, showTask, text, type View } from './shared.ts';
 import { defineTool, type Tool } from './tool.ts';
 
 /** Long lists, such as an old "Done", would crowd out everything else. */
@@ -14,16 +14,40 @@ function assertNew(kind: string, existing: Named[], name: string): void {
   if (same) throw new UserError(`There is already a ${kind} called "${nameOf(same)}".`);
 }
 
+/**
+ * Finds what to rename, archive or restore, and makes sure that its name won't
+ * be ambiguous afterwards.
+ */
+async function findToChange<T extends Named>(
+  kind: string,
+  query: string,
+  { name, archived }: { name?: string; archived?: boolean },
+  load: (options: { archived: boolean }) => Promise<T[]>,
+): Promise<T> {
+  const restoring = archived === false;
+  const open = await load({ archived: false });
+  const item = restoring
+    ? find(`archived ${kind}`, await load({ archived: true }), query)
+    : find(kind, open, query);
+  if (name || restoring) {
+    const others = open.filter(({ id }) => id !== item.id);
+    assertNew(kind, others, name ?? nameOf(item));
+  }
+  return item;
+}
+
 export function projectTools(backend: Backend, view: View): Tool[] {
   const tools = [
     defineTool({
       name: 'list_projects',
       title: 'List projects',
       description: 'Lists every project.',
-      input: z.object({}),
+      input: z.object({
+        archived: z.boolean().optional().describe('True lists the archived ones instead.'),
+      }),
       effect: 'read',
-      async run() {
-        const projects = await backend.listProjects();
+      async run({ archived }) {
+        const projects = await backend.listProjects({ archived });
         return { projects: projects.map(({ name, url }) => ({ name, url })) };
       },
     }),
@@ -75,6 +99,28 @@ export function projectTools(backend: Backend, view: View): Tool[] {
         const project = await backend.createProject(name);
         for (const list of lists) await backend.createList(project.id, list);
         return { created: project.name, url: project.url, lists };
+      },
+    }),
+
+    defineTool({
+      name: 'update_project',
+      title: 'Update project',
+      description: 'Renames or archives a project. Only the fields given are changed.',
+      input: z.object({
+        project: projectName,
+        name: optionalText.describe('The new name.'),
+        archived: z
+          .boolean()
+          .optional()
+          .describe('True puts away the project and everything in it. False brings it back.'),
+      }),
+      effect: 'change',
+      async run({ project: query, ...changes }) {
+        const { id } = await findToChange('project', query, changes, (options) =>
+          backend.listProjects(options),
+        );
+        const { name, url } = await backend.updateProject(id, changes);
+        return { [changes.archived ? 'archived' : 'updated']: name, url };
       },
     }),
 

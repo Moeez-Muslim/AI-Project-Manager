@@ -1,6 +1,15 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { UserError } from '../core/errors.ts';
-import type { Backend, List, Member, NewTask, Project, Task, TaskChanges } from '../core/types.ts';
+import type {
+  Backend,
+  List,
+  Member,
+  NewTask,
+  Project,
+  ProjectChanges,
+  Task,
+  TaskChanges,
+} from '../core/types.ts';
 
 const API = 'https://api.trello.com/1';
 const TIMEOUT_MS = 30_000;
@@ -61,9 +70,9 @@ export class TrelloBackend implements Backend {
     this.#fetch = fetch;
   }
 
-  async listProjects(): Promise<Project[]> {
+  async listProjects({ archived = false } = {}): Promise<Project[]> {
     const boards = await this.#get<TrelloBoard[]>('/members/me/boards', {
-      filter: 'open',
+      filter: archived ? 'closed' : 'open',
       fields: BOARD_FIELDS,
     });
     return boards.map(toProject);
@@ -72,6 +81,12 @@ export class TrelloBackend implements Backend {
   async createProject(name: string): Promise<Project> {
     return toProject(
       await this.#send<TrelloBoard>('POST', '/boards/', { name, defaultLists: false }),
+    );
+  }
+
+  async updateProject(projectId: string, { name, archived }: ProjectChanges): Promise<Project> {
+    return toProject(
+      await this.#send<TrelloBoard>('PUT', `/boards/${projectId}`, { name, closed: archived }),
     );
   }
 

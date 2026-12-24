@@ -58,6 +58,35 @@ describe('projects', () => {
     );
   });
 
+  it('renames a project, but not to a name that is taken', async () => {
+    await call('create_project', { name: 'App' });
+    const rename = (name: string) => call('update_project', { project: 'app', name });
+    await expect(rename('website')).rejects.toThrow('There is already a project called "Website".');
+    expect(await rename('APP')).toEqual({ updated: 'APP' });
+    expect((await call('list_projects')).projects).toEqual([{ name: 'Website' }, { name: 'APP' }]);
+  });
+
+  it('archives a project and brings it back', async () => {
+    const website = { project: 'Website' };
+    await call('create_tasks', { ...website, tasks: [{ title: 'Homepage' }] });
+    expect(await call('update_project', { ...website, archived: true })).toEqual({
+      archived: 'Website',
+    });
+    expect((await call('list_projects')).projects).toEqual([]);
+    expect((await call('list_projects', { archived: true })).projects).toEqual([
+      { name: 'Website' },
+    ]);
+    expect(await findTitles({})).toEqual([]);
+
+    // Its name may have been used again in the meantime.
+    await call('create_project', { name: 'Website' });
+    const restore = (changes = {}) =>
+      call('update_project', { ...website, archived: false, ...changes });
+    await expect(restore()).rejects.toThrow('There is already a project called "Website".');
+    expect(await restore({ name: 'Old website' })).toEqual({ updated: 'Old website' });
+    expect(await findTitles({})).toEqual(['Homepage']);
+  });
+
   it('adds a list at the end', async () => {
     await call('create_list', { project: 'Website', name: 'Blocked' });
     const { lists } = await call('view_project', { project: 'Website' });

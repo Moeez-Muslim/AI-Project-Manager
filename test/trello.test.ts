@@ -40,11 +40,15 @@ function fakeTrello() {
     const id = path[1];
 
     switch (route) {
-      case 'GET members/*/boards':
-        return Response.json(boards);
+      case 'GET members/*/boards': {
+        const closed = url.searchParams.get('filter') === 'closed';
+        return Response.json(boards.filter((board) => board.closed === closed));
+      }
       case 'POST boards':
         if (body.defaultLists !== false) throw new Error('Would add default lists');
         return Response.json(add(boards, { name: body.name }));
+      case 'PUT boards/*':
+        return Response.json(Object.assign(boards.find((board) => board.id === id) ?? {}, body));
       case 'GET boards/*/lists':
         return Response.json(
           lists.filter((list) => list.idBoard === id).toSorted((a, b) => a.pos - b.pos),

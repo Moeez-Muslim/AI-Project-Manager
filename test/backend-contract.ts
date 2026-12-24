@@ -31,6 +31,26 @@ export function testBackend(name: string, create: () => Backend | Promise<Backen
       expect(projects.map((project) => project.id)).toContain(projectId);
     });
 
+    it('changes only what it is told about a project', async () => {
+      const [before] = await backend.listProjects();
+      const renamed = await backend.updateProject(projectId, { name: 'Shop', archived: undefined });
+      expect(renamed).toEqual({ ...before, name: 'Shop' });
+      expect(await backend.listProjects()).toEqual([renamed]);
+    });
+
+    it('archives and restores a project with everything in it', async () => {
+      await backend.createTask({ listId: todo, title: 'Buy domain' });
+      const [project] = await backend.listProjects();
+      await backend.updateProject(projectId, { archived: true });
+      expect(await backend.listProjects()).toEqual([]);
+      expect(await backend.listProjects({ archived: true })).toEqual([project]);
+
+      expect(await backend.updateProject(projectId, { archived: false })).toEqual(project);
+      expect(await backend.listProjects()).toEqual([project]);
+      expect(await backend.listProjects({ archived: true })).toEqual([]);
+      expect(await titles()).toEqual(['Buy domain']);
+    });
+
     it('keeps lists in order and inside their project', async () => {
       const other = await backend.createProject('App');
       await backend.createList(other.id, 'Ideas');
