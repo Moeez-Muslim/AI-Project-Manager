@@ -101,10 +101,12 @@ describe('projects', () => {
     expect(await call('update_project', { project, ...change })).toEqual({ updated: 'New' });
   });
 
-  it('says what is archived when it can not find what to restore', async () => {
-    await call('update_project', { project: 'Website', archived: true });
-    await expect(call('update_project', { project: 'Shop', archived: false })).rejects.toThrow(
-      'No archived project called "Shop". Available: "Website".',
+  it('lists what is open and archived when it can not find what to restore', async () => {
+    const project = 'Website';
+    await call('create_tasks', { project, tasks: [{ title: 'Old logo' }, { title: 'New logo' }] });
+    await call('update_task', { project, task: 'Old logo', archived: true });
+    await expect(call('update_task', { project, task: 'Logo', archived: false })).rejects.toThrow(
+      'No task called "Logo". Available: "New logo", "Old logo".',
     );
   });
 

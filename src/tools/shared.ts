@@ -54,13 +54,9 @@ export async function findToChange<T extends Named>(
   load: (options: { archived: boolean }) => Promise<T[]>,
 ): Promise<{ item: T; restoring: boolean; open: T[] }> {
   const open = await load({ archived: false });
-  if (archived === false) {
-    const closed = await load({ archived: true });
-    if (match(closed, query).length > 0 || match(open, query).length === 0) {
-      return { item: find(`archived ${kind}`, closed, query), restoring: true, open };
-    }
-  }
-  return { item: find(kind, open, query), restoring: false, open };
+  const closed = archived === false ? await load({ archived: true }) : [];
+  const restoring = match(closed, query).length > 0;
+  return { item: find(kind, restoring ? closed : [...open, ...closed], query), restoring, open };
 }
 
 export const isOverdue = (task: Task, now: Date) =>
