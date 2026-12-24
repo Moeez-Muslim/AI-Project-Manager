@@ -12,6 +12,7 @@ const HELP = `Jarvis is a project manager you can talk to.
 
   jarvis                   Chat in the terminal
   jarvis ask <question>    Ask one thing, and leave
+  jarvis mcp               Give an AI app, such as Claude or Cursor, your projects
 
 Settings come from the environment and from ~/.jarvis/.env.
 More at https://github.com/Moeez-Muslim/AI-Project-Manager`;
@@ -37,6 +38,11 @@ async function startConversation(config: Config) {
   return new Conversation(agent, timeZone);
 }
 
+function readVersion(): string {
+  const file = readFileSync(new URL('../package.json', import.meta.url), 'utf8');
+  return JSON.parse(file).version;
+}
+
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -50,8 +56,7 @@ async function main(): Promise<void> {
     return;
   }
   if (values.version) {
-    const file = readFileSync(new URL('../package.json', import.meta.url), 'utf8');
-    console.log(JSON.parse(file).version);
+    console.log(readVersion());
     return;
   }
 
@@ -70,6 +75,12 @@ async function main(): Promise<void> {
       const { printAnswer } = await import('./interfaces/terminal.ts');
       const conversation = await startConversation(config);
       await printAnswer(conversation.send(question, { from: config.user }));
+      return;
+    }
+    case 'mcp': {
+      const { serveMcp } = await import('./interfaces/mcp.ts');
+      const { timeZone, user } = config;
+      serveMcp({ tools: connectTools(config), timeZone, user, version: readVersion() });
       return;
     }
     default:
