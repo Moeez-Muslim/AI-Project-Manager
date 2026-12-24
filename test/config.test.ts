@@ -1,0 +1,56 @@
+import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { parseEnv } from 'node:util';
+import { describe, expect, it } from 'vitest';
+import { readConfig } from '../src/config.ts';
+
+describe('readConfig', () => {
+  it('needs no settings at all', () => {
+    expect(readConfig({})).toEqual({
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      databasePath: join(homedir(), '.jarvis', 'jarvis.db'),
+    });
+  });
+
+  it('reads the settings', () => {
+    const config = readConfig({
+      JARVIS_MODEL: 'openai/some-model',
+      JARVIS_USER: ' Aisha Khan ',
+      JARVIS_TIME_ZONE: 'Asia/Karachi',
+      JARVIS_HOME: '/data',
+      JARVIS_BACKEND: 'trello',
+      TRELLO_API_KEY: 'key',
+      TRELLO_API_TOKEN: 'token',
+      GOOGLE_CALENDAR_ID: 'calendar',
+      GOOGLE_SERVICE_ACCOUNT_EMAIL: 'email',
+      GOOGLE_PRIVATE_KEY: 'pem',
+    });
+    expect(config).toEqual({
+      model: 'openai/some-model',
+      user: 'Aisha Khan',
+      timeZone: 'Asia/Karachi',
+      databasePath: join('/data', 'jarvis.db'),
+      trello: { apiKey: 'key', apiToken: 'token' },
+      googleCalendar: { calendarId: 'calendar', serviceAccountEmail: 'email', privateKey: 'pem' },
+    });
+  });
+
+  it('ignores Trello keys until Trello is chosen', () => {
+    expect(readConfig({ TRELLO_API_KEY: 'key' }).trello).toBeUndefined();
+  });
+
+  it.each([
+    [{ JARVIS_BACKEND: 'trello', TRELLO_API_KEY: 'key' }, 'missing: TRELLO_API_TOKEN.'],
+    [{ GOOGLE_CALENDAR_ID: 'x' }, 'GOOGLE_SERVICE_ACCOUNT_EMAIL, GOOGLE_PRIVATE_KEY.'],
+    [{ JARVIS_BACKEND: 'jira' }, 'Use "local" or "trello"'],
+    [{ JARVIS_TIME_ZONE: 'Karachi' }, 'Use a name such as "Europe/London"'],
+  ])('explains what is wrong with %j', (env, message) => {
+    expect(() => readConfig(env)).toThrow(message);
+  });
+
+  it('works with the example file as it is', () => {
+    const example = parseEnv(readFileSync(join(import.meta.dirname, '../.env.example'), 'utf8'));
+    expect(readConfig(example).model).toMatch(/^\w+\/.+/);
+  });
+});
