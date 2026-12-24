@@ -21,6 +21,11 @@ interface GoogleEvent {
   htmlLink: string;
 }
 
+interface EventPage {
+  items?: GoogleEvent[];
+  nextPageToken?: string;
+}
+
 type TokenResponse =
   { access_token: string; expires_in: number } | { error: string; error_description?: string };
 
@@ -64,10 +69,16 @@ export class GoogleCalendar implements Calendar {
       timeMax: to,
       singleEvents: 'true',
       orderBy: 'startTime',
-      maxResults: '100',
+      maxResults: '2500',
     });
-    const { items = [] } = await this.#request<{ items?: GoogleEvent[] }>(`?${query}`);
-    return items.map(toEvent);
+    const events: CalendarEvent[] = [];
+    // Google may end a page early, so only a missing token means that this is all.
+    for (;;) {
+      const page = await this.#request<EventPage>(`?${query}`);
+      events.push(...(page.items ?? []).map(toEvent));
+      if (!page.nextPageToken) return events;
+      query.set('pageToken', page.nextPageToken);
+    }
   }
 
   async createEvent({ title, description, start, end }: NewCalendarEvent): Promise<CalendarEvent> {

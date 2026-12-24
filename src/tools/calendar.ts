@@ -5,6 +5,8 @@ import type { Calendar, CalendarEvent } from '../core/types.ts';
 import { DATE_HELP, optionalText, text, type View } from './shared.ts';
 import { defineTool, type Tool } from './tool.ts';
 
+const MAX_EVENTS = 100;
+
 export function calendarTools(calendar: Calendar, view: View): Tool[] {
   // An event that lasts all day has a date with no time, which is the same everywhere.
   const showTime = (time: string) => (time.includes('T') ? formatDate(time, view.timeZone) : time);
@@ -29,7 +31,13 @@ export function calendarTools(calendar: Calendar, view: View): Tool[] {
           parseDate(from, view.timeZone, 'start'),
           parseDate(to, view.timeZone, 'end'),
         );
-        return { events: events.map(showEvent) };
+        const hidden = events.length - MAX_EVENTS;
+        return {
+          events: events.slice(0, MAX_EVENTS).map(showEvent),
+          ...(hidden > 0 && {
+            note: `${hidden} more events come after these. Ask for a shorter period to see them.`,
+          }),
+        };
       },
     }),
 

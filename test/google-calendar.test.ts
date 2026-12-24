@@ -80,6 +80,21 @@ describe('GoogleCalendar', () => {
     ]);
   });
 
+  it('reads on until Google has nothing more', async () => {
+    withToken(
+      Response.json({ items: [EVENT], nextPageToken: 'page 2' }),
+      // A page can be empty while there are still more to come.
+      Response.json({ nextPageToken: 'page 3' }),
+      Response.json({ items: [{ ...EVENT, summary: 'Review' }] }),
+    );
+    const events = await connect().listEvents('a', 'b');
+    expect(events.map(({ title }) => title)).toEqual(['Kickoff', 'Review']);
+    const pages = fetch.mock.calls
+      .slice(1)
+      .map(([url]) => new URL(String(url)).searchParams.get('pageToken'));
+    expect(pages).toEqual([null, 'page 2', 'page 3']);
+  });
+
   it('creates an event', async () => {
     withToken(Response.json(EVENT));
     const times = { start: '2026-12-30T05:00:00.000Z', end: '2026-12-30T06:00:00.000Z' };

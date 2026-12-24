@@ -382,6 +382,20 @@ describe('calendar', () => {
     expect(events).toEqual([]);
   });
 
+  it('says so when there are more events than it shows', async () => {
+    const event = { start: '2026-12-26T05:00:00.000Z', end: '2026-12-26T06:00:00.000Z' };
+    events = Array.from({ length: 103 }, (_, index) => ({ title: `Event ${index + 1}`, ...event }));
+    const period = { from: '2026-12-26', to: '2026-12-26' };
+    const result = await call('list_events', period);
+    expect(result.events).toHaveLength(100);
+    expect(result.note).toBe(
+      '3 more events come after these. Ask for a shorter period to see them.',
+    );
+
+    events = events.slice(0, 100);
+    expect(await call('list_events', period)).not.toHaveProperty('note');
+  });
+
   it('leaves the dates of all-day events alone', async () => {
     events = [{ title: 'Holiday', start: '2026-12-31', end: '2027-01-01' }];
     const result = await call('list_events', { from: '2026-12-31', to: '2026-12-31' });
