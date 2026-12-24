@@ -16,6 +16,14 @@ export interface Config {
   googleCalendar?: GoogleCalendarOptions;
 }
 
+/** Settings for the chat bot. The other commands work without them. */
+export interface BotConfig {
+  /** The IDs of the people the bot works for. "*" stands for everyone. */
+  users: string[];
+  slack?: { appToken: string; botToken: string };
+  discord?: { botToken: string };
+}
+
 type Env = Record<string, string | undefined>;
 
 const homeFolder = (env: Env) => env.JARVIS_HOME?.trim() || join(homedir(), '.jarvis');
@@ -37,7 +45,7 @@ export function loadSettingsFile(): void {
   }
 }
 
-export function readConfig(env: Env = process.env): Config {
+function reader(env: Env) {
   const read = (name: string) => env[name]?.trim() || undefined;
 
   /** Settings that only make sense together. */
@@ -49,6 +57,11 @@ export function readConfig(env: Env = process.env): Config {
     return Object.fromEntries(values) as Record<Name, string>;
   };
 
+  return { read, readAll };
+}
+
+export function readConfig(env: Env = process.env): Config {
+  const { read, readAll } = reader(env);
   const config: Config = {
     model: read('JARVIS_MODEL'),
     user: read('JARVIS_USER'),
@@ -85,5 +98,26 @@ export function readConfig(env: Env = process.env): Config {
     };
   }
 
+  return config;
+}
+
+export function readBotConfig(env: Env = process.env): BotConfig {
+  const { read, readAll } = reader(env);
+  const users = (read('JARVIS_BOT_USERS') ?? '').split(',').map((user) => user.trim());
+  const config: BotConfig = { users: users.filter(Boolean) };
+
+  if (read('SLACK_APP_TOKEN') || read('SLACK_BOT_TOKEN')) {
+    const slack = readAll('SLACK_APP_TOKEN', 'SLACK_BOT_TOKEN');
+    config.slack = { appToken: slack.SLACK_APP_TOKEN, botToken: slack.SLACK_BOT_TOKEN };
+  }
+  const discordToken = read('DISCORD_BOT_TOKEN');
+  if (discordToken) config.discord = { botToken: discordToken };
+
+  if (!config.slack && !config.discord) {
+    throw new UserError(
+      'Connect the bot to Slack or Discord first, as the README explains. It needs ' +
+        `SLACK_APP_TOKEN and SLACK_BOT_TOKEN, or DISCORD_BOT_TOKEN, in ${settingsFile(env)}`,
+    );
+  }
   return config;
 }

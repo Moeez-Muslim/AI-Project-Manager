@@ -40,6 +40,7 @@ describe('jarvis', () => {
     [['--dance'], "Unknown option '--dance'"],
     [['ask'], 'Add a question'],
     [['ask', 'hello'], 'JARVIS_MODEL=anthropic/claude-opus-5-6'],
+    [['bot'], 'Connect the bot to Slack or Discord first'],
   ])('explains what is wrong with %j', async (args, message) => {
     const { code, stdout, stderr } = await jarvis(...args);
     expect({ code, stdout }).toEqual({ code: 1, stdout: '' });

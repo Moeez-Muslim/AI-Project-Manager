@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { readConfig } from '../src/config.ts';
+import { readBotConfig, readConfig } from '../src/config.ts';
 
 describe('readConfig', () => {
   it('needs no settings at all', () => {
@@ -52,5 +52,37 @@ describe('readConfig', () => {
   it('works with the example file as it is', () => {
     const example = parseEnv(readFileSync(join(import.meta.dirname, '../.env.example'), 'utf8'));
     expect(readConfig(example).model).toMatch(/^\w+\/.+/);
+  });
+});
+
+describe('readBotConfig', () => {
+  const slack = { SLACK_APP_TOKEN: 'xapp', SLACK_BOT_TOKEN: 'xoxb' };
+
+  it('reads who may use the bot, and where it runs', () => {
+    const env = {
+      ...slack,
+      DISCORD_BOT_TOKEN: 'token',
+      JARVIS_BOT_USERS: 'U1, 100000000000000001,',
+    };
+    expect(readBotConfig(env)).toEqual({
+      users: ['U1', '100000000000000001'],
+      slack: { appToken: 'xapp', botToken: 'xoxb' },
+      discord: { botToken: 'token' },
+    });
+  });
+
+  it('lets nobody in unless told to', () => {
+    expect(readBotConfig(slack).users).toEqual([]);
+  });
+
+  it.each([
+    [{}, 'Connect the bot to Slack or Discord first'],
+    [{ SLACK_BOT_TOKEN: 'xoxb' }, 'missing: SLACK_APP_TOKEN.'],
+  ])('explains what is wrong with %j', (env, message) => {
+    expect(() => readBotConfig(env)).toThrow(message);
+  });
+
+  it('does not get in the way of the other commands', () => {
+    expect(() => readConfig({ SLACK_BOT_TOKEN: 'for some other app' })).not.toThrow();
   });
 });

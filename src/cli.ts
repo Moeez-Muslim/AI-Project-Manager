@@ -5,7 +5,7 @@ import type { Place } from './agent/instructions.ts';
 import { LocalBackend } from './backends/local.ts';
 import { TrelloBackend } from './backends/trello.ts';
 import { GoogleCalendar } from './calendars/google.ts';
-import { type Config, loadSettingsFile, readConfig } from './config.ts';
+import { type Config, loadSettingsFile, readBotConfig, readConfig } from './config.ts';
 import { UserError } from './core/errors.ts';
 import { createTools, type Tool } from './tools/index.ts';
 
@@ -14,6 +14,7 @@ const HELP = `Jarvis is a project manager you can talk to.
   jarvis                   Chat in the terminal
   jarvis ask <question>    Ask one thing, and leave
   jarvis mcp               Give an AI app, such as Claude or Cursor, your projects
+  jarvis bot               Answer your team in Slack and Discord
 
 Settings come from the environment and from ~/.jarvis/.env.
 More at https://github.com/Moeez-Muslim/AI-Project-Manager`;
@@ -82,6 +83,13 @@ async function main(): Promise<void> {
       const { serveMcp } = await import('./interfaces/mcp.ts');
       const { timeZone, user } = config;
       serveMcp({ tools: connectTools(config), timeZone, user, version: readVersion() });
+      return;
+    }
+    case 'bot': {
+      const botConfig = readBotConfig();
+      const agent = await loadAgent(config, 'team chat');
+      const { serveBot } = await import('./interfaces/serve-bot.ts');
+      await serveBot({ ...botConfig, agent, timeZone: config.timeZone });
       return;
     }
     default:
