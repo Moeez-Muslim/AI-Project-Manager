@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createAgent } from '../src/agent/agent.ts';
 import { type AnswerPart, Conversation } from '../src/agent/conversation.ts';
 import { LocalBackend } from '../src/backends/local.ts';
-import { chat, printAnswer } from '../src/interfaces/terminal.ts';
+import { chat, printAnswer, type Terminal } from '../src/interfaces/terminal.ts';
 import { createTools } from '../src/tools/index.ts';
 import { type Step, scriptedModel } from './scripted-model.ts';
 
@@ -87,6 +87,49 @@ describe('printAnswer', () => {
     );
     expect(terminal.output.read()).toBe('Let me look.\nYou have none.\n');
     expect(terminal.notes.read()).toBe('· List projects\n');
+  });
+
+  describe('in a terminal of 20 columns', () => {
+    const print = async (...texts: string[]) => {
+      const terminal = fakeTerminal();
+      const output: Terminal['output'] = Object.assign(terminal.output, { columns: 20 });
+      const answer = parts(...texts.map((text): AnswerPart => ({ type: 'text', text })));
+      await printAnswer(answer, { ...terminal, output });
+      return terminal.output.read();
+    };
+
+    it('breaks lines between words', async () => {
+      expect(await print('Aisha writes the texts by Friday.')).toBe(
+        'Aisha writes the\ntexts by Friday.\n',
+      );
+      expect(await print('Exactly twenty wide.', ' And more.')).toBe(
+        'Exactly twenty wide.\nAnd more.\n',
+      );
+    });
+
+    it('waits for the rest of a word', async () => {
+      expect(await print('Aisha writes the te', 'xts by Fri', 'day.')).toBe(
+        'Aisha writes the\ntexts by Friday.\n',
+      );
+    });
+
+    it('keeps lines and indents as they are', async () => {
+      expect(await print('To do:\n\n- Texts\n  - Home', ' page\n')).toBe(
+        'To do:\n\n- Texts\n  - Home page\n\n',
+      );
+    });
+
+    it('knows that some characters are wider, and need no spaces between them', async () => {
+      expect(await print('水曜日の正午までに文章を書いてください。')).toBe(
+        '水曜日の正午までに文\n章を書いてください。\n',
+      );
+      expect(await print('Everything is done ✅')).toBe('Everything is done\n✅\n');
+    });
+
+    it('leaves it to the terminal to break a long link', async () => {
+      const link = 'https://trello.com/b/123456789';
+      expect(await print(`See ${link} for more of it`)).toBe(`See\n${link} for more\nof it\n`);
+    });
   });
 
   it('removes codes that would control the terminal', async () => {

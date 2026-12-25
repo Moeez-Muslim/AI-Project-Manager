@@ -7,7 +7,7 @@ import { UserError } from '../core/errors.ts';
 
 export interface Terminal {
   input: Readable;
-  output: Writable;
+  output: Writable & { columns?: number };
   /** For progress and problems, so that an answer can be saved to a file on its own. */
   notes: Writable & { isTTY?: boolean };
 }
@@ -85,8 +85,9 @@ export async function printAnswer(
   const showWaiting = () => notes.isTTY && notes.write(dim('Thinking…'));
   const hideWaiting = () => notes.isTTY && notes.write('\r\x1b[K');
 
+  const lines = breakLines(output);
   let writing = false;
-  const endText = () => (writing ? output.write('\n') : hideWaiting());
+  const endText = () => (writing ? lines.end() : hideWaiting());
 
   showWaiting();
   try {
@@ -102,11 +103,72 @@ export async function printAnswer(
       if (!text) continue;
       if (!writing) hideWaiting();
       writing = true;
-      output.write(text);
+      lines.write(text);
     }
   } finally {
     endText();
   }
+}
+
+/** Emoji, Chinese, Japanese and Korean: two columns each, and lines can break between them. */
+const WIDE = String.raw`\p{Emoji_Presentation}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3001-\u303f\uff01-\uff60`;
+const PIECES = new RegExp(String.raw`(\n)|([^\S\n]+)|([${WIDE}])|[^\s${WIDE}]+`, 'gu');
+
+/**
+ * Breaks long lines between words. A terminal on its own breaks them wherever
+ * they reach its edge. Text that goes to a file stays as it is.
+ */
+function breakLines(output: Terminal['output']) {
+  let column = 0;
+  let gap = '';
+  let word = '';
+  let width = 0;
+
+  const startLine = () => {
+    column = 0;
+    gap = '';
+    return '\n';
+  };
+
+  /** Only works for a whole word, so each one waits for what comes after it. */
+  const placeWord = (edge: number) => {
+    if (!word) return '';
+    const isFull = column > 0 && column + gap.length + width > edge;
+    const placed = (isFull ? startLine() : gap) + word;
+    // The terminal still breaks what is longer than a line, such as a link.
+    column = ((column + gap.length + width - 1) % edge) + 1;
+    gap = '';
+    word = '';
+    width = 0;
+    return placed;
+  };
+
+  return {
+    write(text: string) {
+      const edge = output.columns;
+      if (!edge) {
+        output.write(text);
+        return;
+      }
+      let ready = '';
+      for (const [piece, newline, space, wide] of text.matchAll(PIECES)) {
+        if (newline || space || wide) ready += placeWord(edge);
+        if (newline) {
+          ready += startLine();
+        } else if (space) {
+          gap += space;
+        } else {
+          word += piece;
+          width += wide ? 2 : piece.length;
+          if (wide) ready += placeWord(edge);
+        }
+      }
+      output.write(ready);
+    },
+    end() {
+      output.write(placeWord(output.columns ?? 0) + startLine());
+    },
+  };
 }
 
 /** Text from a shared board could contain codes that take over the terminal. */
