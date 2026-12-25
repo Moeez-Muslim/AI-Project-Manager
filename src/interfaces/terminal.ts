@@ -87,6 +87,8 @@ export async function printAnswer(
 
   const lines = breakLines(output);
   let writing = false;
+  let tool = '';
+  let times = 0;
   const endText = () => (writing ? lines.end() : hideWaiting());
 
   showWaiting();
@@ -95,7 +97,11 @@ export async function printAnswer(
       if (part.type === 'tool') {
         endText();
         writing = false;
-        notes.write(dim(`· ${part.title}\n`));
+        times = part.title === tool ? times + 1 : 1;
+        tool = part.title;
+        // One line with a count takes the place of a long row of the same line.
+        const count = notes.isTTY && times > 1 ? ` × ${times}` : '';
+        notes.write(`${count && '\x1b[A\x1b[K'}${dim(`· ${tool}${count}\n`)}`);
         showWaiting();
         continue;
       }
@@ -103,6 +109,7 @@ export async function printAnswer(
       if (!text) continue;
       if (!writing) hideWaiting();
       writing = true;
+      tool = '';
       lines.write(text);
     }
   } finally {

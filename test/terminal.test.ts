@@ -89,6 +89,26 @@ describe('printAnswer', () => {
     expect(terminal.notes.read()).toBe('· List projects\n');
   });
 
+  it('counts a tool that is used again and again', async () => {
+    const tools = ['Find tasks', 'Update task', 'Update task', 'Update task'];
+    const answer = () => parts(...tools.map((title): AnswerPart => ({ type: 'tool', title })));
+    const file = fakeTerminal();
+    await printAnswer(answer(), file);
+    expect(file.notes.read()).toBe('· Find tasks\n· Update task\n· Update task\n· Update task\n');
+
+    const terminal = fakeTerminal();
+    const notes: Terminal['notes'] = Object.assign(terminal.notes, { isTTY: true });
+    await printAnswer(answer(), { ...terminal, notes });
+    const lines = [''];
+    for (const code of terminal.notes.read().match(/\p{Cc}\[\w+|./gsu)) {
+      if (code === '\n') lines.push('');
+      else if (code === '\x1b[A') lines.pop();
+      else if (code === '\x1b[K') lines[lines.length - 1] = '';
+      else if (code.length === 1 && code !== '\r') lines[lines.length - 1] += code;
+    }
+    expect(lines).toEqual(['· Find tasks', '· Update task × 3', '']);
+  });
+
   describe('in a terminal of 20 columns', () => {
     const print = async (...texts: string[]) => {
       const terminal = fakeTerminal();
