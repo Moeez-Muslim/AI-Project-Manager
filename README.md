@@ -61,6 +61,17 @@ Now run `jarvis` and tell it what you are working on.
 
 The model has to support tools, which Jarvis needs to see and change your projects.
 
+## How it fits together
+
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.svg">
+  <img src="docs/images/overview-light.svg" alt="You talk to Jarvis in your terminal, in Slack and Discord, or in Claude and other AI apps. Your work lives in a file on your computer or in Trello, and in Google Calendar if you like. You choose the model: Claude, GPT, Gemini, or one on your computer.">
+</picture>
+</p>
+
+Talk to it in one of these places, or in all of them. The next sections explain how.
+
 ## In the terminal
 
 `jarvis` starts a chat. To ask one thing and leave, add a question:
