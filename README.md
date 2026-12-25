@@ -1,7 +1,7 @@
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/header-dark.svg">
-  <img src="docs/images/header-light.svg" alt="Jarvis, the project manager you talk to. “Aisha writes the launch texts by Friday” becomes a task. Who: Aisha Khan. What: Write the launch texts. When: Friday, January 8.">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Moeez-Muslim/AI-Project-Manager/main/docs/images/header-dark.svg">
+  <img src="https://raw.githubusercontent.com/Moeez-Muslim/AI-Project-Manager/main/docs/images/header-light.svg" alt="Jarvis, the project manager you talk to. “Aisha writes the launch texts by Friday” becomes a task. Who: Aisha Khan. What: Write the launch texts. When: Friday, January 8.">
 </picture>
 </p>
 
@@ -9,8 +9,8 @@ Jarvis is an open source project manager that you talk to. Tell it what has to h
 
 <p>
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/terminal.svg#still">
-  <img src="docs/images/terminal.svg" alt="A chat in the terminal. Asked to plan the launch of a website, Jarvis creates a project with five tasks, and gives the first one to Aisha Khan, due Friday, January 8. Told that the texts are done, it moves that task to Done, and says that nobody has the next one yet.">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/Moeez-Muslim/AI-Project-Manager/main/docs/images/terminal.svg#still">
+  <img src="https://raw.githubusercontent.com/Moeez-Muslim/AI-Project-Manager/main/docs/images/terminal.svg" alt="A chat in the terminal. Asked to plan the launch of a website, Jarvis creates a project with five tasks, and gives the first one to Aisha Khan, due Friday, January 8. Told that the texts are done, it moves that task to Done, and says that nobody has the next one yet.">
 </picture>
 </p>
 
@@ -65,8 +65,8 @@ The model has to support tools, which Jarvis needs to see and change your projec
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.svg">
-  <img src="docs/images/overview-light.svg" alt="You talk to Jarvis in your terminal, in Slack and Discord, or in Claude and other AI apps. Your work lives in a file on your computer or in Trello, and in Google Calendar if you like. You choose the model: Claude, GPT, Gemini, or one on your computer.">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Moeez-Muslim/AI-Project-Manager/main/docs/images/overview-dark.svg">
+  <img src="https://raw.githubusercontent.com/Moeez-Muslim/AI-Project-Manager/main/docs/images/overview-light.svg" alt="You talk to Jarvis in your terminal, in Slack and Discord, or in Claude and other AI apps. Your work lives in a file on your computer or in Trello, and in Google Calendar if you like. You choose the model: Claude, GPT, Gemini, or one on your computer.">
 </picture>
 </p>
 
