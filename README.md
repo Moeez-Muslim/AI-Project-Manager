@@ -1,4 +1,9 @@
-# Jarvis
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/header-dark.svg">
+  <img src="docs/images/header-light.svg" alt="Jarvis, the project manager you talk to. “Aisha writes the launch texts by Friday” becomes a task. Who: Aisha Khan. What: Write the launch texts. When: Friday, January 8.">
+</picture>
+</p>
 
 Jarvis is an open source project manager that you talk to. Tell it what has to happen, and it keeps your projects, tasks and due dates in order.
 
