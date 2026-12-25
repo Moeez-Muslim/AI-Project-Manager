@@ -124,6 +124,18 @@ describe('Conversation', () => {
     );
   });
 
+  it.each([
+    [401, 'invalid x-api-key', 'Check its key in your settings.'],
+    [404, 'model: claude-opus-99', 'Check JARVIS_MODEL in your settings.'],
+  ])('says which setting to check after error %i', async (statusCode, message, advice) => {
+    const url = 'https://api.anthropic.com/v1/messages';
+    const error = new APICallError({ message, url, statusCode, requestBodyValues: {} });
+    const conversation = converse(brokenModel([{ type: 'error', error }, finish('error')]));
+    await expect(read(conversation.send('Hi'))).rejects.toThrow(
+      `The model could not answer. ${advice} The provider says: ${message}`,
+    );
+  });
+
   it('remembers the changes that were made before it was stopped', async () => {
     const { model, conversation } = start(
       [{ tool: 'create_project', input: { name: 'Website' } }],

@@ -96,10 +96,16 @@ export class Conversation {
   }
 }
 
+/** What is probably wrong when a provider answers with one of these errors. */
+const TO_CHECK: Record<number, string> = { 401: 'its key', 404: 'JARVIS_MODEL' };
+
 function explainError(error: unknown): string {
   const cause = RetryError.isInstance(error) ? error.lastError : error;
-  if (APICallError.isInstance(cause) && cause.statusCode === undefined) {
-    return `There is no connection to ${new URL(cause.url).origin}.`;
+  if (APICallError.isInstance(cause)) {
+    const { statusCode, message, url } = cause;
+    if (statusCode === undefined) return `There is no connection to ${new URL(url).origin}.`;
+    const setting = TO_CHECK[statusCode];
+    if (setting) return `Check ${setting} in your settings. The provider says: ${message}`;
   }
   return cause instanceof Error ? cause.message : String(cause);
 }
