@@ -1,0 +1,118 @@
+<svg id="still" xmlns="http://www.w3.org/2000/svg" width="1260" height="897" viewBox="0 0 840 598" role="img" aria-label="Planning the launch of a website with Jarvis in the terminal">
+  <title>Planning the launch of a website with Jarvis in the terminal</title>
+  <style>
+    text { font: 400 16px 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace; fill: #E3EFE7; }
+    .dim { fill: #86A596; }
+    .window { fill: #0B1F17; }
+    .cursor { fill: #FFCB4D; }
+
+    /*
+     * One round takes 20 seconds, so 5% is one second. It plays twice, and stops at the finished
+     * chat. That is also what shows without animation, such as with terminal.svg#still.
+     */
+    .curtain, .thinking, .typing-1, .typing-2 { animation: 20s step-end 2; }
+    .blink { animation: blink 1s step-end 40; }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    /* Covers the rows that are still to come, and moves down 22px for each one that shows. */
+    .curtain { transform: translateY(418px); animation-name: curtain; }
+    @keyframes curtain {
+      0% { transform: none; }
+      26% { transform: translateY(22px); } /* List projects */
+      30% { transform: translateY(44px); } /* Create project */
+      31% { transform: translateY(66px); } /* Add member */
+      35% { transform: translateY(88px); } /* Create tasks */
+      39% { transform: translateY(110px); } /* I created the project Website launch with five tasks in To Do: */
+      40% { transform: translateY(154px); } /* Write the texts (Aisha Khan, due Friday, January 8) */
+      41% { transform: translateY(176px); } /* Design the home page */
+      42% { transform: translateY(198px); } /* Set up the domain and hosting */
+      43% { transform: translateY(220px); } /* Test on phones and tablets */
+      44% { transform: translateY(242px); } /* Announce the launch */
+      45% { transform: translateY(286px); } /* The texts are done. What's next? */
+      64% { transform: translateY(330px); } /* Update task */
+      68% { transform: translateY(352px); } /* I moved Write the texts to Done. */
+      69% { transform: translateY(374px); } /* Next is Design the home page, but nobody has it yet. */
+      70% { transform: translateY(418px); } /* the last prompt */
+    }
+
+    /* Always on the first row that is still covered. */
+    .thinking { opacity: 0; animation-name: thinking; }
+    @keyframes thinking {
+      0% { opacity: 0; }
+      22% { opacity: 1; transform: translateY(0px); }
+      26% { opacity: 1; transform: translateY(22px); }
+      30% { opacity: 1; transform: translateY(44px); }
+      31% { opacity: 1; transform: translateY(66px); }
+      35% { opacity: 1; transform: translateY(88px); }
+      39% { opacity: 0; }
+      60% { opacity: 1; transform: translateY(308px); }
+      64% { opacity: 1; transform: translateY(330px); }
+      68% { opacity: 0; }
+    }
+
+    /* The cursor, and behind it a cover for the letters that are still to come. 9.6px is one letter. */
+    .typing-1 { transform: translateX(720px); animation-name: typing-1; }
+    @keyframes typing-1 {
+      0% { transform: none; }
+      5% { transform: none; animation-timing-function: steps(31, end); }
+      11% { transform: translateX(297.6px); }
+      12.5% { transform: translateX(297.6px); animation-timing-function: steps(42, end); }
+      20% { transform: translateX(700.8px); }
+      22% { transform: translateX(720px); }
+    }
+    .typing-2 { transform: translateX(326.4px); animation-name: typing-2; }
+    @keyframes typing-2 {
+      0% { transform: none; }
+      50% { transform: none; animation-timing-function: steps(19, end); }
+      54% { transform: translateX(182.4px); }
+      55% { transform: translateX(182.4px); animation-timing-function: steps(13, end); }
+      58% { transform: translateX(307.2px); }
+      60% { transform: translateX(326.4px); }
+    }
+
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+    #still:target * { animation: none !important; }
+  </style>
+  <rect x="1" y="1" width="838" height="596" rx="14" class="window"/>
+  <path d="M1 44V15A14 14 0 0 1 15 1H825A14 14 0 0 1 839 15V44Z" fill="#122E23"/>
+  <path d="M26 22.5h0M46 22.5h0M66 22.5h0" stroke="#335C4A" stroke-width="12" stroke-linecap="round"/>
+  <text x="420" y="28" text-anchor="middle" class="dim">jarvis</text>
+  <rect x="1" y="1" width="838" height="596" rx="14" fill="none" stroke="#2A5343" stroke-width="2"/>
+
+  <text x="36" y="82">What are you working on? Press Ctrl+C to stop an answer, or to leave.</text>
+  <text x="36" y="126">&gt;</text>
+  <svg x="55.2" y="109" width="710.4" height="22">
+    <text y="17" textLength="700.8">Plan the launch of our website. Aisha Khan writes the texts by January 8.</text>
+    <g class="typing-1"><rect width="710.4" height="22" class="window"/><rect y="2.5" width="9.6" height="19" class="cursor"/></g>
+  </svg>
+  <text x="36" y="170" class="dim">· List projects</text>
+  <text x="36" y="192" class="dim">· Create project</text>
+  <text x="36" y="214" class="dim">· Add member</text>
+  <text x="36" y="236" class="dim">· Create tasks</text>
+  <text x="36" y="258">I created the project Website launch with five tasks in To Do:</text>
+  <text x="36" y="302">- Write the texts (Aisha Khan, due Friday, January 8)</text>
+  <text x="36" y="324">- Design the home page</text>
+  <text x="36" y="346">- Set up the domain and hosting</text>
+  <text x="36" y="368">- Test on phones and tablets</text>
+  <text x="36" y="390">- Announce the launch</text>
+  <text x="36" y="434">&gt;</text>
+  <svg x="55.2" y="417" width="316.8" height="22">
+    <text y="17" textLength="307.2">The texts are done. What's next?</text>
+    <g class="typing-2"><rect width="316.8" height="22" class="window"/><rect y="2.5" width="9.6" height="19" class="cursor"/></g>
+  </svg>
+  <text x="36" y="478" class="dim">· Update task</text>
+  <text x="36" y="500">I moved Write the texts to Done.</text>
+  <text x="36" y="522">Next is Design the home page, but nobody has it yet.</text>
+  <text x="36" y="566">&gt;</text>
+  <rect x="55.2" y="551.5" width="9.6" height="19" class="cursor blink"/>
+
+  <svg x="36" y="153" width="768" height="418">
+    <rect width="100%" height="100%" class="window curtain"/>
+    <g class="thinking"><text y="17" class="dim">Thinking…</text><rect x="86.4" y="2.5" width="9.6" height="19" class="cursor"/></g>
+  </svg>
+
+  <!-- Fonts (basic Latin only), so that the image looks the same everywhere. All under the SIL Open Font License 1.1. -->
+  <style>
+    @font-face { font-family: 'JetBrains Mono'; font-weight: 400; src: url(data:font/woff2;base64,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) format('woff2'); }
+  </style>
+</svg>

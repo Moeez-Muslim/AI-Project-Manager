@@ -7,21 +7,12 @@
 
 Jarvis is an open source project manager that you talk to. Tell it what has to happen, and it keeps your projects, tasks and due dates in order.
 
-```
-> Plan the launch of our website. Aisha Khan writes the texts by January 8.
-
-· List projects
-· Create project
-· Add member
-· Create tasks
-I created the project Website launch with five tasks in To Do:
-
-- Write the texts (Aisha Khan, due Friday, January 8)
-- Design the home page
-- Set up the domain and hosting
-- Test on phones and tablets
-- Announce the launch
-```
+<p>
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/terminal.svg#still">
+  <img src="docs/images/terminal.svg" alt="A chat in the terminal. Asked to plan the launch of a website, Jarvis creates a project with five tasks, and gives the first one to Aisha Khan, due Friday, January 8. Told that the texts are done, it moves that task to Done, and says that nobody has the next one yet.">
+</picture>
+</p>
 
 - **Use it where you already are:** in your terminal, in Slack and Discord, or in an AI app such as Claude.
 - **No account needed.** Projects are kept in a file on your computer. If you prefer Trello, Jarvis can work with your boards there instead.
