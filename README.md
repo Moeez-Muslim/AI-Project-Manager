@@ -25,22 +25,19 @@ Jarvis is an open source project manager that you talk to. Tell it what has to h
 You need [Node.js](https://nodejs.org) 22.18 or later, and a key from a model provider or [Ollama](https://ollama.com). Node.js 22 shows a warning about SQLite each time, which you can ignore. Later versions don't.
 
 ```sh
-git clone https://github.com/Moeez-Muslim/AI-Project-Manager.git
-cd AI-Project-Manager
-npm ci
-npm link
+npm install --global jarvis-pm
 ```
 
-The last command makes `jarvis` available everywhere on your computer. Without it, `npm start` in this folder does the same. To update later, run `git pull` and `npm ci`.
+This gives you the `jarvis` command. To update it later, run the same line again.
 
 Next, make a file for your settings:
 
 ```sh
 mkdir -p -m 700 ~/.jarvis
-cp .env.example ~/.jarvis/.env
+touch ~/.jarvis/.env
 ```
 
-Open `~/.jarvis/.env`, choose a model and fill in its key:
+Open `~/.jarvis/.env`, and add the model you want to use and its key:
 
 ```sh
 JARVIS_MODEL=anthropic/claude-opus-5-6
@@ -113,7 +110,7 @@ Most other apps have a settings file for MCP servers. In Claude Desktop, you fin
 }
 ```
 
-If the app can't find `jarvis`, use full paths. Run `which node` for the `command`, and make the `args` `["/path/to/AI-Project-Manager/dist/cli.js", "mcp"]`.
+If the app can't find `jarvis`, use full paths. Run `which node` for the `command`, and make the `args` `["/path/to/jarvis-pm/dist/cli.js", "mcp"]`. `npm root --global` shows which folder `jarvis-pm` is in.
 
 ## In Slack and Discord
 
