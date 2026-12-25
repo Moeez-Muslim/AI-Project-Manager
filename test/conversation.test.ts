@@ -136,6 +136,27 @@ describe('Conversation', () => {
     );
   });
 
+  it('leaves out a message that was declined, because the next ones would be declined too', async () => {
+    const model = brokenModel(
+      [...words('Hello.'), finish('stop')],
+      [toolCall, finish('tool-calls')],
+      [...words('First'), finish('content-filter')],
+      [...words('Here now.'), finish('stop')],
+    );
+    const conversation = converse(model);
+    await read(conversation.send('Hi', { at }));
+    const before = sentTo(model);
+    expect(await read(conversation.send('Something odd', { at }))).toContain('declined');
+    expect(await read(conversation.send('Hello?', { at }))).toBe('Here now.');
+    expect(sentTo(model)).toMatchObject([
+      ...before,
+      { role: 'assistant', content: [{ text: 'Hello.' }] },
+      { role: 'user', content: [{ text: '(This message was declined, so it is left out.)' }] },
+      { role: 'assistant', content: [{ text: UNFINISHED }] },
+      { role: 'user', content: [{ text: '[Friday 2026-12-25 14:00] Hello?' }] },
+    ]);
+  });
+
   it('remembers the changes that were made before it was stopped', async () => {
     const { model, conversation } = start(
       [{ tool: 'create_project', input: { name: 'Website' } }],

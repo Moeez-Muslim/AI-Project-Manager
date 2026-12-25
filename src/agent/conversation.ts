@@ -18,11 +18,15 @@ export interface MessageOptions {
 /** What the model is told about an answer of its own that never got finished. */
 const UNFINISHED = '(I was stopped here. Some of the changes may already have been made.)';
 
+/** What takes the place of a message that the model declined to answer. */
+const DECLINED = '(This message was declined, so it is left out.)';
+
 /**
  * One conversation with the agent.
  *
  * Every message is kept exactly as it was sent, and new ones only go at the
  * end. Some models check this, and lose their earlier reasoning if it changed.
+ * Only the last message can still be left out, when the model declined it.
  */
 export class Conversation {
   readonly #agent: JarvisAgent;
@@ -58,10 +62,16 @@ export class Conversation {
   }
 
   async *#stream(signal?: AbortSignal): AsyncGenerator<AnswerPart> {
+    const asked = this.#messages.length - 1;
     const { fullStream } = await this.#agent.stream({
       messages: [...this.#messages],
       abortSignal: signal,
       onStepEnd: ({ finishReason, toolCalls, response }) => {
+        // As long as it is there, the model also declines everything after it.
+        if (finishReason === 'content-filter') {
+          this.#messages.splice(asked, Infinity, { role: 'user', content: DECLINED });
+          return;
+        }
         // When a step breaks off, its tools don't run. A tool call without a
         // result would make every later request fail, so the step is left out.
         const answered = toolCalls.length === 0 || response.messages.at(-1)?.role === 'tool';
