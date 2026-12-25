@@ -177,7 +177,10 @@ export function taskTools(backend: Backend, view: View): Tool[] {
         due: optionalText.describe(
           `${DATE_HELP} A date alone means the end of that day. "none" removes the due date.`,
         ),
-        completed: z.boolean().optional(),
+        completed: z
+          .boolean()
+          .optional()
+          .describe('True for a finished task, also when you move it to a list such as Done.'),
         archived: z
           .boolean()
           .optional()
