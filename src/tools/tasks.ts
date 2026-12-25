@@ -36,7 +36,7 @@ export function taskTools(backend: Backend, view: View): Tool[] {
         'Every filter is optional, and a task has to match all the ones given.',
       input: z.object({
         project: optionalText.describe('A project name or ID. Leave out to search all of them.'),
-        text: optionalText.describe('Found in the title or description.'),
+        text: optionalText.describe('Words that are in the title or description.'),
         assignee: optionalText.describe('The full name of a member, or "nobody".'),
         status: z
           .enum(['any', 'open', 'overdue', 'completed', 'archived'])
@@ -52,7 +52,7 @@ export function taskTools(backend: Backend, view: View): Tool[] {
 
         const from = due_from && parseDate(due_from, view.timeZone, 'start');
         const to = due_to && parseDate(due_to, view.timeZone, 'end');
-        const words = text?.toLowerCase();
+        const words = text?.toLowerCase().split(/\s+/) ?? [];
         const now = view.now();
         const matches = (task: Task) =>
           (status !== 'open' || !task.completed) &&
@@ -60,7 +60,7 @@ export function taskTools(backend: Backend, view: View): Tool[] {
           (status !== 'overdue' || isOverdue(task, now)) &&
           (!from || (task.due !== null && task.due >= from)) &&
           (!to || (task.due !== null && task.due <= to)) &&
-          (!words || `${task.title}\n${task.description}`.toLowerCase().includes(words));
+          words.every((word) => `${task.title}\n${task.description}`.toLowerCase().includes(word));
 
         const nobody = assignee?.toLowerCase() === 'nobody';
         const people = new Map<string, Member>();
@@ -97,6 +97,10 @@ export function taskTools(backend: Backend, view: View): Tool[] {
         return {
           tasks: found.slice(0, MAX_FOUND),
           ...(hidden > 0 && { note: `${hidden} more tasks match. Narrow the search to see them.` }),
+          ...(found.length === 0 &&
+            words.length > 0 && {
+              note: 'Nothing matches. The words may be different, so look again without "text".',
+            }),
         };
       },
     }),

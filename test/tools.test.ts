@@ -328,8 +328,16 @@ describe('find_tasks', () => {
     await expect(findTitles({ assignee: 'Aisha' })).rejects.toThrow('Available: "John Doe"');
   });
 
-  it('looks in titles and descriptions', async () => {
+  it('looks for each word in titles and descriptions', async () => {
     expect(await findTitles({ text: 'HOMEPAGE' })).toEqual(['Someday']);
+    expect(await findTitles({ text: 'finished late' })).toEqual(['Late but finished']);
+  });
+
+  it('suggests what to do when no task has these words', async () => {
+    const { tasks, note } = await call('find_tasks', { text: 'finishing late' });
+    expect(tasks).toEqual([]);
+    expect(note).toContain('without "text"');
+    expect(await call('find_tasks', { status: 'archived' })).toEqual({ tasks: [] });
   });
 
   it('says when there are too many to show', async () => {
