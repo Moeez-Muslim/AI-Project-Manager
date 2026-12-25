@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
@@ -42,6 +43,19 @@ describe('chat', () => {
       expect.stringMatching(/^\[.+, Aisha Khan\] Bye$/),
     ]);
     expect(output.read()).toMatch(/Hello Aisha\.\n.*Goodbye\.\n/s);
+  });
+
+  it('finishes an answer when the input ends in the middle of it', async () => {
+    const { input, output, model, done } = start('Hello Aisha.');
+    const { doStream } = model;
+    model.doStream = async (options) => {
+      input.end();
+      await once(input, 'close');
+      return doStream.call(model, options);
+    };
+    input.write('Hi\n');
+    await done;
+    expect(output.read()).toMatch(/> \nHello Aisha\.\n\n$/);
   });
 
   it('sends pasted lines as one message', async () => {

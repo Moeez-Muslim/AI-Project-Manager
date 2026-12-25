@@ -34,7 +34,8 @@ export async function chat(
   lines.on('SIGINT', () => (answering ? answering.abort() : lines.close()));
   lines.on('close', () => {
     open = false;
-    output.write('\n');
+    // Leaves the line that the prompt is on. An answer ends its line itself.
+    if (!answering) output.write('\n');
   });
 
   output.write('What are you working on? Press Ctrl+C to stop an answer, or to leave.\n\n');
